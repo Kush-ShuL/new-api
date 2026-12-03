@@ -21,7 +21,11 @@ import { SSE } from 'sse.js'
 
 import { getFreshAuthHeaders } from '@/lib/api'
 
-import { API_ENDPOINTS, ERROR_MESSAGES } from '../constants'
+import {
+  CHAT_ENDPOINT_PATHS,
+  ERROR_MESSAGES,
+  PLAYGROUND_GROUP_HEADER,
+} from '../constants'
 import {
   getStreamReadyStateError,
   isStreamClosedReadyState,
@@ -29,7 +33,7 @@ import {
   parseStreamErrorDetails,
   parseStreamMessageUpdates,
 } from '../lib'
-import type { ChatCompletionRequest } from '../types'
+import type { ChatEndpoint, PlaygroundRequestBody } from '../types'
 
 interface StreamEventSource {
   readyState?: number
@@ -50,8 +54,9 @@ interface StreamRequestCallbacks {
 interface StreamRequestControllerRuntime {
   getHeaders: () => Promise<Record<string, string>>
   createSource: (
-    payload: ChatCompletionRequest,
-    headers: Record<string, string>
+    payload: PlaygroundRequestBody,
+    headers: Record<string, string>,
+    endpoint: ChatEndpoint
   ) => StreamEventSource
   setStreaming: (streaming: boolean) => void
 }
@@ -71,8 +76,10 @@ export function createStreamRequestController(
   }
 
   const send = async (
-    payload: ChatCompletionRequest,
-    callbacks: StreamRequestCallbacks
+    payload: PlaygroundRequestBody,
+    callbacks: StreamRequestCallbacks,
+    endpoint: ChatEndpoint = 'chat-completions',
+    group?: string
   ) => {
     const requestGeneration = generation + 1
     generation = requestGeneration
@@ -95,7 +102,13 @@ export function createStreamRequestController(
     }
     if (generation !== requestGeneration) return
 
-    const nextSource = runtime.createSource(payload, headers)
+    const nextSource = runtime.createSource(
+      payload,
+      group
+        ? { ...headers, [PLAYGROUND_GROUP_HEADER]: encodeURIComponent(group) }
+        : headers,
+      endpoint
+    )
     source = nextSource
     runtime.setStreaming(true)
     let completed = false
@@ -110,15 +123,17 @@ export function createStreamRequestController(
       closeActiveSource(nextSource)
     }
 
-    nextSource.addEventListener('message', (event) => {
+    const handleComplete = () => {
+      if (!isCurrent() || completed) return
+      completed = true
+      closeActiveSource(nextSource)
+      callbacks.onComplete()
+    }
+
+    const handleMessage = (event: Event & { data?: string }) => {
       if (!isCurrent() || completed) return
       const data = event.data ?? ''
-      if (isStreamDoneMessage(data)) {
-        completed = true
-        closeActiveSource(nextSource)
-        callbacks.onComplete()
-        return
-      }
+      if (isStreamDoneMessage(data)) return handleComplete()
 
       try {
         const updates = parseStreamMessageUpdates(data)
@@ -131,7 +146,28 @@ export function createStreamRequestController(
         console.error('Failed to parse SSE message:', error)
         handleError(ERROR_MESSAGES.PARSE_ERROR)
       }
-    })
+    }
+    nextSource.addEventListener('message', handleMessage)
+    if (endpoint === 'responses') {
+      for (const event of [
+        'response.output_text.delta',
+        'response.refusal.delta',
+        'response.reasoning_text.delta',
+        'response.reasoning_summary_text.delta',
+        'response.reasoning_summary_part.added',
+      ]) {
+        nextSource.addEventListener(event, handleMessage)
+      }
+      nextSource.addEventListener('response.completed', handleComplete)
+      nextSource.addEventListener('response.incomplete', handleComplete)
+      nextSource.addEventListener('response.failed', (event) => {
+        const { errorCode, errorMessage } = parseStreamErrorDetails(event.data)
+        handleError(errorMessage, errorCode)
+      })
+    } else if (endpoint === 'messages') {
+      nextSource.addEventListener('content_block_delta', handleMessage)
+      nextSource.addEventListener('message_stop', handleComplete)
+    }
 
     nextSource.addEventListener('error', (event) => {
       if (!isCurrent() || completed) return
@@ -191,8 +227,8 @@ export function useStreamRequest() {
   if (!controllerRef.current) {
     controllerRef.current = createStreamRequestController({
       getHeaders: getFreshAuthHeaders,
-      createSource: (payload, headers) =>
-        new SSE(API_ENDPOINTS.CHAT_COMPLETIONS, {
+      createSource: (payload, headers, endpoint) =>
+        new SSE(CHAT_ENDPOINT_PATHS[endpoint], {
           headers,
           method: 'POST',
           payload: JSON.stringify(payload),
@@ -203,16 +239,19 @@ export function useStreamRequest() {
 
   const sendStreamRequest = useCallback(
     (
-      payload: ChatCompletionRequest,
+      endpoint: ChatEndpoint,
+      payload: PlaygroundRequestBody,
+      group: string,
       onUpdate: (type: 'reasoning' | 'content', chunk: string) => void,
       onComplete: () => void,
       onError: (error: string, errorCode?: string) => void
     ) =>
-      controllerRef.current?.send(payload, {
-        onUpdate,
-        onComplete,
-        onError,
-      }),
+      controllerRef.current?.send(
+        payload,
+        { onUpdate, onComplete, onError },
+        endpoint,
+        group
+      ),
     []
   )
 

@@ -93,10 +93,6 @@ describe('chat completion reasoning', () => {
     const completed = applyChatCompletionResponse(
       createLoadingAssistantMessage(0),
       {
-        id: 'chatcmpl-test',
-        object: 'chat.completion',
-        created: 0,
-        model: 'test-model',
         choices: [
           {
             index: 0,

@@ -65,11 +65,11 @@ export function NavGroup({ title, items }: NavGroupProps) {
   const href = useLocation({ select: (location) => location.href })
 
   return (
-    <SidebarGroup className='px-2 py-1'>
+    <SidebarGroup className='px-2 py-1 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-0 group-data-[collapsible=icon]:pb-1'>
       <SidebarGroupLabel className='text-muted-foreground/70 px-2 text-[11px] font-medium tracking-wider uppercase'>
         {title}
       </SidebarGroupLabel>
-      <SidebarMenu>
+      <SidebarMenu className='group-data-[collapsible=icon]:items-center'>
         {items.map((item) => {
           const key = `${item.title}-${item.url || item.type}`
 
@@ -88,7 +88,7 @@ export function NavGroup({ title, items }: NavGroupProps) {
           // In collapsed state on non-mobile, render dropdown menu
           if (state === 'collapsed' && !isMobile) {
             return (
-              <SidebarMenuCollapsedDropdown
+              <SidebarMenuDropdown
                 key={key}
                 item={item as NavCollapsible}
                 href={href}
@@ -176,12 +176,17 @@ function SidebarMenuCollapsible({
     >
       <CollapsibleTrigger
         className='group/collapsible-trigger'
-        render={<SidebarMenuButton tooltip={item.title} />}
+        render={
+          <SidebarMenuButton tooltip={item.title} isActive={isSubItemActive} />
+        }
       >
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
         {item.badge && <NavBadge>{item.badge}</NavBadge>}
-        <ChevronRight className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[panel-open]/collapsible-trigger:rotate-90' />
+        <ChevronRight
+          aria-hidden='true'
+          className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[panel-open]/collapsible-trigger:rotate-90'
+        />
       </CollapsibleTrigger>
       <CollapsibleContent className='CollapsibleContent'>
         <SidebarMenuSub>
@@ -192,6 +197,7 @@ function SidebarMenuCollapsible({
                 render={
                   <Link
                     to={subItem.url}
+                    activeOptions={{ exact: true }}
                     preload={isMobile ? false : undefined}
                     onClick={() => setOpenMobile(false)}
                   />
@@ -212,21 +218,23 @@ function SidebarMenuCollapsible({
 /**
  * Sidebar dropdown menu item when collapsed
  */
-function SidebarMenuCollapsedDropdown({
+function SidebarMenuDropdown({
   item,
   href,
 }: {
   item: NavCollapsible
   href: string
 }) {
+  const { isMobile, setOpenMobile } = useSidebar()
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className='w-full group-data-[collapsible=icon]:w-auto'>
       <DropdownMenu>
         <DropdownMenuTrigger
           className='group/dropdown-trigger'
           render={
             <SidebarMenuButton
               tooltip={item.title}
+              aria-label={item.title}
               isActive={checkIsActive(href, item)}
             />
           }
@@ -234,9 +242,12 @@ function SidebarMenuCollapsedDropdown({
           {item.icon && <item.icon className='shrink-0' />}
           <span className='min-w-0 flex-1 truncate'>{item.title}</span>
           {item.badge && <NavBadge>{item.badge}</NavBadge>}
-          <ChevronRight className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[popup-open]/dropdown-trigger:rotate-90' />
         </DropdownMenuTrigger>
-        <DropdownMenuContent side='right' align='start' sideOffset={4}>
+        <DropdownMenuContent
+          side={isMobile ? 'bottom' : 'right'}
+          align='start'
+          sideOffset={4}
+        >
           <DropdownMenuGroup>
             <DropdownMenuLabel>
               {item.title} {item.badge ? `(${item.badge})` : ''}
@@ -248,6 +259,8 @@ function SidebarMenuCollapsedDropdown({
                 render={
                   <Link
                     to={sub.url}
+                    preload={isMobile ? false : undefined}
+                    onClick={() => setOpenMobile(false)}
                     className={`${checkIsActive(href, sub) ? 'bg-secondary' : ''}`}
                   />
                 }

@@ -205,6 +205,23 @@ func TestGetUserModelsFiltersByRequestedGroup(t *testing.T) {
 	defaultModels := decodeUserModelsResponse(t, defaultRecorder)
 	require.ElementsMatch(t, []string{"zz-default-only-model"}, defaultModels)
 
+	require.NoError(t, db.Create(&model.Channel{Id: 1, Name: "studio", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: "default", Models: "zz-default-only-model"}).Error)
+	require.NoError(t, db.Create(&model.Model{ModelName: "zz-default-only-model", Status: 1, ModelType: "image", OutputModalities: []string{"image"}, Icon: "/art.png"}).Error)
+	model.InvalidatePricingCache()
+	t.Cleanup(model.InvalidatePricingCache)
+	optionsRecorder := httptest.NewRecorder()
+	optionsContext, _ := gin.CreateTestContext(optionsRecorder)
+	optionsContext.Request = httptest.NewRequest(http.MethodGet, "/api/user/models?group=default&view=playground", nil)
+	optionsContext.Set("id", 1002)
+	GetUserModels(optionsContext)
+	var response struct{ Data []model.PlaygroundModelOption }
+	require.NoError(t, common.Unmarshal(optionsRecorder.Body.Bytes(), &response))
+	require.Len(t, response.Data, 1)
+	assert.Equal(t, "zz-default-only-model", response.Data[0].ID)
+	assert.Equal(t, "/art.png", response.Data[0].Icon)
+	assert.Equal(t, []constant.EndpointType{constant.EndpointTypeImageGeneration}, response.Data[0].Endpoints)
+	assert.Equal(t, []string{"image"}, response.Data[0].OutputModalities)
+
 	vipRecorder := httptest.NewRecorder()
 	vipContext, _ := gin.CreateTestContext(vipRecorder)
 	vipContext.Request = httptest.NewRequest(http.MethodGet, "/api/user/models?group=vip", nil)

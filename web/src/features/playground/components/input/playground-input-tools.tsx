@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { GlobeIcon, PaperclipIcon, Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -38,16 +38,16 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-import {
-  ATTACHMENT_ACTIONS,
-  getAttachmentActionNotice,
-  getSearchActionNotice,
-} from '../../lib'
+import { ATTACHMENT_ACTIONS, getAttachmentActionNotice } from '../../lib'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 import { PlaygroundParameterPanel } from './playground-parameter-panel'
 
 type PlaygroundInputToolsProps = {
   config: PlaygroundConfig
+  requestOptions: ReactNode
+  invalidRequest?: boolean
+  webSearch: boolean
+  onWebSearchChange: (enabled: boolean) => void
   disabled?: boolean
   hasMessages?: boolean
   onClearMessages?: () => void
@@ -64,6 +64,10 @@ type PlaygroundInputToolsProps = {
 
 export function PlaygroundInputTools({
   config,
+  requestOptions,
+  invalidRequest,
+  webSearch,
+  onWebSearchChange,
   disabled,
   hasMessages = false,
   onClearMessages,
@@ -79,11 +83,6 @@ export function PlaygroundInputTools({
     toast.info(t(notice.title), {
       description: notice.description,
     })
-  }
-
-  const handleSearchAction = () => {
-    const notice = getSearchActionNotice()
-    toast.info(t(notice.title))
   }
 
   const handleClearMessages = () => {
@@ -134,28 +133,30 @@ export function PlaygroundInputTools({
           <TooltipTrigger
             render={
               <PromptInputButton
-                aria-label={t('Search')}
-                className='text-muted-foreground hover:text-foreground hover:bg-muted/70 font-medium'
+                aria-label={t('Web search')}
+                aria-pressed={webSearch}
+                className='text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary'
                 disabled={disabled}
-                onClick={handleSearchAction}
+                onClick={() => onWebSearchChange(!webSearch)}
                 variant='ghost'
               >
                 <GlobeIcon size={16} />
               </PromptInputButton>
             }
           />
-          <TooltipContent>
-            <p>{t('Search')}</p>
-          </TooltipContent>
+          <TooltipContent>{t('Web search')}</TooltipContent>
         </Tooltip>
 
         <PlaygroundParameterPanel
+          invalidRequest={invalidRequest}
           config={config}
           disabled={disabled}
           onConfigChange={onConfigChange}
           onParameterEnabledChange={onParameterEnabledChange}
           parameterEnabled={parameterEnabled}
-        />
+        >
+          {requestOptions}
+        </PlaygroundParameterPanel>
 
         <Tooltip>
           <TooltipTrigger

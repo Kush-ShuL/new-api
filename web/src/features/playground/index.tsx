@@ -16,16 +16,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useMemo, useState } from 'react'
+
 import { PlaygroundChat } from './components/chat/playground-chat'
 import { PlaygroundInput } from './components/input/playground-input'
+import { PlaygroundRequestOptions } from './components/input/playground-request-options'
 import {
   useChatHandler,
   usePlaygroundConversation,
   usePlaygroundOptions,
   usePlaygroundState,
 } from './hooks'
+import { parsePlaygroundJSON } from './lib/playground-json'
 
 export function Playground() {
+  const [webSearch, setWebSearch] = useState(false)
+  const [extraDraft, setExtraDraft] = useState('')
+  const extraParameters = useMemo(
+    () => parsePlaygroundJSON(extraDraft),
+    [extraDraft]
+  )
   const {
     config,
     parameterEnabled,
@@ -44,6 +54,8 @@ export function Playground() {
   const { sendChat, stopGeneration, isGenerating } = useChatHandler({
     config,
     parameterEnabled,
+    extraParameters,
+    webSearch,
     onMessageUpdate: updateMessages,
   })
 
@@ -56,6 +68,7 @@ export function Playground() {
     applyEdit,
     handleDeleteMessage,
   } = usePlaygroundConversation({
+    canSend: Boolean(extraParameters && config.model && !isGenerating),
     messages,
     updateMessages,
     sendChat,
@@ -94,7 +107,7 @@ export function Playground() {
       </div>
 
       {/* Input area: center content and constrain to the same container width */}
-      <div className='mx-auto w-full max-w-4xl'>
+      <div className='mx-auto w-full max-w-4xl px-4'>
         <PlaygroundInput
           config={config}
           disabled={isGenerating}
@@ -111,6 +124,23 @@ export function Playground() {
           onParameterEnabledChange={updateParameterEnabled}
           onStop={stopGeneration}
           onSubmit={handleSendMessage}
+          submitDisabled={!extraParameters}
+          webSearch={webSearch}
+          onWebSearchChange={setWebSearch}
+          requestOptions={
+            <PlaygroundRequestOptions
+              disabled={isGenerating}
+              endpoint={config.endpoint}
+              stream={config.stream}
+              draft={extraDraft}
+              invalid={!extraParameters}
+              onEndpointChange={(endpoint) =>
+                updateConfig('endpoint', endpoint)
+              }
+              onStreamChange={(stream) => updateConfig('stream', stream)}
+              onDraftChange={setExtraDraft}
+            />
+          }
           parameterEnabled={parameterEnabled}
           hasMessages={messages.length > 0}
         />

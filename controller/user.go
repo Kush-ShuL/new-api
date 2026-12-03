@@ -643,10 +643,15 @@ func GetUserModels(c *gin.Context) {
 			groupsToQuery = []string{group}
 		}
 	}
+	names := service.GetGroupsEnabledModels(groupsToQuery)
+	if c.Query("view") == "playground" {
+		common.ApiSuccess(c, model.PlaygroundModelOptions(names))
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    service.GetGroupsEnabledModels(groupsToQuery),
+		"data":    names,
 	})
 }
 

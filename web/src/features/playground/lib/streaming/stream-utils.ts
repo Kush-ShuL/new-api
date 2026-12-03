@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { ERROR_MESSAGES } from '../../constants'
 import type { ChatCompletionChunk } from '../../types'
+import { asPlaygroundObject } from '../playground-json'
 
 const STREAM_DONE_MESSAGE = '[DONE]'
 const STREAM_CLOSED_READY_STATE = 2
@@ -34,6 +35,9 @@ type StreamErrorPayload = {
     code?: string
     message?: string
   }
+  response?: { error?: { code?: string; message?: string } }
+  code?: string
+  message?: string
 }
 
 export type StreamErrorDetails = {
@@ -51,13 +55,10 @@ export function parseStreamErrorDetails(data?: string): StreamErrorDetails {
   try {
     const parsed = JSON.parse(data) as StreamErrorPayload
 
-    if (!parsed?.error) {
-      return { errorMessage: fallbackMessage }
-    }
-
+    const error = parsed?.error ?? parsed?.response?.error ?? parsed
     return {
-      errorCode: parsed.error.code || undefined,
-      errorMessage: parsed.error.message || fallbackMessage,
+      errorCode: error?.code || undefined,
+      errorMessage: error?.message || fallbackMessage,
     }
   } catch {
     return { errorMessage: fallbackMessage }
@@ -65,7 +66,44 @@ export function parseStreamErrorDetails(data?: string): StreamErrorDetails {
 }
 
 export function parseStreamMessageUpdates(data: string): StreamMessageUpdate[] {
-  const chunk = JSON.parse(data) as ChatCompletionChunk
+  const event = JSON.parse(data)
+  const item = asPlaygroundObject(event)
+  if (
+    (item?.type === 'response.output_text.delta' ||
+      item?.type === 'response.refusal.delta') &&
+    typeof item.delta === 'string'
+  ) {
+    return [{ type: 'content', chunk: item.delta }]
+  }
+  if (
+    (item?.type === 'response.reasoning_summary_text.delta' ||
+      item?.type === 'response.reasoning_text.delta') &&
+    typeof item.delta === 'string'
+  ) {
+    return [{ type: 'reasoning', chunk: item.delta }]
+  }
+  if (
+    item?.type === 'response.reasoning_summary_part.added' &&
+    typeof item.summary_index === 'number' &&
+    item.summary_index > 0
+  ) {
+    return [{ type: 'reasoning', chunk: '\n\n' }]
+  }
+  if (item?.type === 'content_block_delta') {
+    const delta = asPlaygroundObject(item.delta)
+    if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+      return [{ type: 'content', chunk: delta.text }]
+    }
+    if (
+      delta?.type === 'thinking_delta' &&
+      typeof delta.thinking === 'string'
+    ) {
+      return [{ type: 'reasoning', chunk: delta.thinking }]
+    }
+    return []
+  }
+
+  const chunk = event as ChatCompletionChunk
   const delta = chunk.choices?.[0]?.delta
 
   if (!delta) {

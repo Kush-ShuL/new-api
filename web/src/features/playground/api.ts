@@ -19,26 +19,34 @@ For commercial licensing, please contact support@quantumnous.com
 import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import { API_ENDPOINTS } from './constants'
+import {
+  API_ENDPOINTS,
+  CHAT_ENDPOINT_PATHS,
+  PLAYGROUND_GROUP_HEADER,
+} from './constants'
+import { parsePlaygroundChatResponse } from './lib/streaming/playground-response'
 import type {
-  ChatCompletionRequest,
-  ChatCompletionResponse,
+  ChatEndpoint,
   ModelOption,
   GroupOption,
+  PlaygroundRequestBody,
 } from './types'
 
 /**
  * Send chat completion request (non-streaming)
  */
 export async function sendChatCompletion(
-  payload: ChatCompletionRequest,
+  endpoint: ChatEndpoint,
+  payload: PlaygroundRequestBody,
+  group: string,
   signal?: AbortSignal
-): Promise<ChatCompletionResponse> {
-  const res = await api.post(API_ENDPOINTS.CHAT_COMPLETIONS, payload, {
+) {
+  const res = await api.post<unknown>(CHAT_ENDPOINT_PATHS[endpoint], payload, {
     signal,
+    headers: { [PLAYGROUND_GROUP_HEADER]: encodeURIComponent(group) },
     skipErrorHandler: true,
-  } as Record<string, unknown>)
-  return res.data
+  })
+  return parsePlaygroundChatResponse(endpoint, res.data)
 }
 
 /**
@@ -46,7 +54,7 @@ export async function sendChatCompletion(
  */
 export async function getUserModels(group: string): Promise<ModelOption[]> {
   const res = await api.get(API_ENDPOINTS.USER_MODELS, {
-    params: { group },
+    params: { group, view: 'playground' },
   })
   const { data } = res
   requireServerSuccess(data)
@@ -55,10 +63,31 @@ export async function getUserModels(group: string): Promise<ModelOption[]> {
     return []
   }
 
-  return data.data.map((model: string) => ({
-    label: model,
-    value: model,
-  }))
+  return data.data.map(
+    (
+      model:
+        | {
+            id: string
+            icon?: string
+            supported_endpoint_types?: string[]
+            model_type?: string
+            input_modalities?: string[]
+            output_modalities?: string[]
+          }
+        | string
+    ) =>
+      typeof model === 'string'
+        ? { label: model, value: model }
+        : {
+            label: model.id,
+            value: model.id,
+            icon: model.icon,
+            endpoints: model.supported_endpoint_types,
+            modelType: model.model_type,
+            inputModalities: model.input_modalities,
+            outputModalities: model.output_modalities,
+          }
+  )
 }
 
 /**

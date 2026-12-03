@@ -109,6 +109,11 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 			continue
 		}
 		key := route.Method + " " + route.Path
+		if strings.HasPrefix(route.Path, "/pg/") {
+			rule, ok := middleware.AccessTokenRouteRule(key)
+			assert.True(t, ok, "playground route %s must have an access-token rule", key)
+			assert.Equal(t, "session", rule.Kind(), "playground route %s must require a browser session", key)
+		}
 		registered[key] = true
 		if !exempt[key] {
 			panel[key] = true

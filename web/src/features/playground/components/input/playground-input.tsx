@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -38,7 +38,11 @@ import { PlaygroundInputTools } from './playground-input-tools'
 
 interface PlaygroundInputProps {
   config: PlaygroundConfig
-  onSubmit: (text: string) => void
+  onSubmit: (text: string) => boolean
+  submitDisabled?: boolean
+  requestOptions: ReactNode
+  webSearch: boolean
+  onWebSearchChange: (enabled: boolean) => void
   onStop?: () => void
   disabled?: boolean
   isGenerating?: boolean
@@ -65,6 +69,10 @@ interface PlaygroundInputProps {
 export function PlaygroundInput({
   config,
   onSubmit,
+  submitDisabled,
+  requestOptions,
+  webSearch,
+  onWebSearchChange,
   onStop,
   disabled,
   isGenerating,
@@ -87,13 +95,11 @@ export function PlaygroundInput({
   const handleSubmit = (message: PromptInputMessage) => {
     const submittableText = getSubmittableInputText(message, disabled)
 
-    if (!submittableText) return
-    onSubmit(submittableText)
-    setText('')
+    if (submittableText && onSubmit(submittableText)) setText('')
   }
 
   return (
-    <div className='grid shrink-0 gap-4 px-1 md:pb-4'>
+    <div className='shrink-0 pb-3 md:pb-4'>
       <PromptInput
         className='relative'
         groupClassName='bg-background/95 dark:bg-background/80 border-border/70 shadow-[0_18px_60px_-32px_rgba(0,0,0,0.65)] ring-1 ring-foreground/5 rounded-xl overflow-hidden transition-all duration-200 focus-within:border-primary/45 focus-within:ring-primary/15 focus-within:shadow-[0_22px_70px_-34px_rgba(0,0,0,0.75)]'
@@ -114,6 +120,7 @@ export function PlaygroundInput({
         <PromptInputFooter className='border-border/60 bg-muted/20 dark:bg-muted/10 border-t px-3 py-2.5 backdrop-blur'>
           <PlaygroundInputControls
             disabled={disabled}
+            submitDisabled={submitDisabled}
             groups={groups}
             groupValue={groupValue}
             isGenerating={isGenerating}
@@ -127,6 +134,10 @@ export function PlaygroundInput({
             tools={
               <PlaygroundInputTools
                 config={config}
+                invalidRequest={submitDisabled}
+                webSearch={webSearch}
+                onWebSearchChange={onWebSearchChange}
+                requestOptions={requestOptions}
                 disabled={disabled}
                 hasMessages={hasMessages}
                 onConfigChange={onConfigChange}

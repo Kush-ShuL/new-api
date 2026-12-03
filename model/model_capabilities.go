@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 )
 
 var modelTypes = []string{"", "chat", "embedding", "rerank", "image", "audio", "video", "decision"}
@@ -56,6 +57,41 @@ func (m *Model) EffectiveCapabilities(name string) (kind string, input, output [
 
 func ModelCapabilities(name string) (string, []string, []string) {
 	return modelEndpointMetadataForName(name).EffectiveCapabilities(name)
+}
+
+type PlaygroundModelOption struct {
+	ID               string                  `json:"id"`
+	Icon             string                  `json:"icon,omitempty"`
+	ModelType        string                  `json:"model_type,omitempty"`
+	InputModalities  []string                `json:"input_modalities,omitempty"`
+	OutputModalities []string                `json:"output_modalities,omitempty"`
+	Endpoints        []constant.EndpointType `json:"supported_endpoint_types"`
+}
+
+// PlaygroundModelOptions enriches the caller's authorized model IDs with the
+// same effective capabilities and model/vendor artwork used in the catalog.
+func PlaygroundModelOptions(names []string) []PlaygroundModelOption {
+	options := make([]PlaygroundModelOption, 0, len(names))
+	if len(names) == 0 {
+		return options
+	}
+	vendorIcons := make(map[int]string)
+	for _, vendor := range GetVendors() {
+		vendorIcons[vendor.ID] = vendor.Icon
+	}
+	for _, name := range names {
+		metadata := modelEndpointMetadataForName(name)
+		option := PlaygroundModelOption{ID: name, Endpoints: GetModelSupportEndpointTypes(name)}
+		option.ModelType, option.InputModalities, option.OutputModalities = metadata.EffectiveCapabilities(name)
+		if metadata != nil {
+			option.Icon = metadata.Icon
+			if option.Icon == "" {
+				option.Icon = vendorIcons[metadata.VendorID]
+			}
+		}
+		options = append(options, option)
+	}
+	return options
 }
 
 func ModelContextLength(name string) int {

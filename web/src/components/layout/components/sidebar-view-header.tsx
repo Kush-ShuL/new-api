@@ -46,8 +46,8 @@ export function SidebarViewHeader(props: SidebarViewHeaderProps) {
   const { isMobile, setOpenMobile } = useSidebar()
 
   return (
-    <SidebarHeader className='border-sidebar-border border-b px-2 py-2'>
-      <SidebarMenu>
+    <SidebarHeader className='border-sidebar-border border-b px-2 py-2 group-data-[collapsible=icon]:px-0'>
+      <SidebarMenu className='group-data-[collapsible=icon]:items-center'>
         <SidebarMenuItem>
           <SidebarMenuButton
             tooltip={t(props.view.parent.label)}

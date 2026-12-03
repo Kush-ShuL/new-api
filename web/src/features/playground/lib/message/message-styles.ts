@@ -50,8 +50,8 @@ export function getMessageContentStyles() {
     // Preferred readable widths and wrapping
     'text-[0.95rem]',
     'leading-6',
-    'break-words',
-    'whitespace-pre-wrap',
+    '[overflow-wrap:anywhere]',
+    'text-start',
     'sm:text-[0.975rem]',
     'sm:leading-7',
 

@@ -21,8 +21,10 @@ import type {
   Message,
   PlaygroundConfig,
   ParameterEnabled,
+  PlaygroundRequestBody,
 } from '../../types'
 import { formatMessageForAPI, isValidMessage } from '../message/message-utils'
+import { asPlaygroundObject } from '../playground-json'
 
 /**
  * Build API request payload from messages and config
@@ -68,5 +70,75 @@ export function buildChatCompletionPayload(
     payload.seed = config.seed
   }
 
+  return payload
+}
+
+export function buildPlaygroundChatRequest(
+  messages: Message[],
+  config: PlaygroundConfig,
+  parameterEnabled: ParameterEnabled,
+  options: { extra: PlaygroundRequestBody; webSearch: boolean }
+): PlaygroundRequestBody {
+  const chat = buildChatCompletionPayload(messages, config, parameterEnabled)
+  const selection = {
+    model: chat.model,
+    stream: chat.stream,
+  }
+  let payload: PlaygroundRequestBody
+
+  switch (config.endpoint) {
+    case 'responses':
+      payload = {
+        ...(chat.max_tokens !== undefined && {
+          max_output_tokens: chat.max_tokens,
+        }),
+        ...options.extra,
+        ...selection,
+        input: chat.messages,
+      }
+      break
+    case 'messages': {
+      const system = chat.messages
+        .filter((message) => message.role === 'system')
+        .map((message) => message.content)
+        .join('\n\n')
+      payload = {
+        max_tokens: config.max_tokens,
+        ...options.extra,
+        ...selection,
+        messages: chat.messages.filter((message) => message.role !== 'system'),
+      }
+      if (system) payload.system = system
+      break
+    }
+    default:
+      payload = {
+        ...chat,
+        ...options.extra,
+        ...selection,
+        messages: chat.messages,
+      }
+  }
+
+  delete payload.group
+
+  if (!options.webSearch) return payload
+  if (config.endpoint === 'chat-completions') {
+    payload.web_search_options ??= {}
+    return payload
+  }
+
+  const tools: unknown[] = Array.isArray(payload.tools) ? payload.tools : []
+  const hasSearch = tools.some((tool) => {
+    const type = asPlaygroundObject(tool)?.type
+    return typeof type === 'string' && /^web_search(?:_|$)/.test(type)
+  })
+  if (!hasSearch) {
+    const searchTool =
+      config.endpoint === 'responses'
+        ? { type: 'web_search' }
+        : { type: 'web_search_20250305', name: 'web_search' }
+    payload.tools = [...tools, searchTool]
+  }
   return payload
 }

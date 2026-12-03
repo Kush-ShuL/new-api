@@ -52,6 +52,10 @@ export interface Message {
 }
 
 // API payload types
+export type ChatEndpoint = 'chat-completions' | 'responses' | 'messages'
+export type PlaygroundTaskMode = 'image' | 'decision'
+export type PlaygroundRequestBody = Record<string, unknown>
+
 export interface ChatCompletionMessage {
   role: MessageRole
   content: string | ContentPart[]
@@ -65,7 +69,7 @@ export interface ContentPart {
   }
 }
 
-export interface ChatCompletionRequest {
+export interface ChatCompletionRequest extends PlaygroundRequestBody {
   model: string
   group?: string
   messages: ChatCompletionMessage[]
@@ -128,6 +132,7 @@ export interface PlaygroundConfig {
   presence_penalty: number
   seed: number | null
   stream: boolean
+  endpoint: ChatEndpoint
 }
 
 export interface ParameterEnabled {
@@ -143,6 +148,11 @@ export interface ParameterEnabled {
 export interface ModelOption {
   label: string
   value: string
+  icon?: string
+  endpoints?: string[]
+  modelType?: string
+  inputModalities?: string[]
+  outputModalities?: string[]
 }
 
 export interface GroupOption {

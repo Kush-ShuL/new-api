@@ -35,9 +35,22 @@ export const MESSAGE_STATUS = {
 // API endpoints
 export const API_ENDPOINTS = {
   CHAT_COMPLETIONS: '/pg/chat/completions',
+  RESPONSES: '/pg/responses',
+  MESSAGES: '/pg/messages',
+  IMAGE_GENERATIONS: '/pg/images/generations',
+  IMAGE_EDITS: '/pg/images/edits',
+  DECISIONS: '/pg/decisions',
   USER_MODELS: '/api/user/models',
   USER_GROUPS: '/api/user/self/groups',
 } as const
+
+export const CHAT_ENDPOINT_PATHS = {
+  'chat-completions': API_ENDPOINTS.CHAT_COMPLETIONS,
+  responses: API_ENDPOINTS.RESPONSES,
+  messages: API_ENDPOINTS.MESSAGES,
+} as const
+
+export const PLAYGROUND_GROUP_HEADER = 'New-Api-Playground-Group'
 
 // Default group — uses 'default' as the safe fallback; auto-group is
 // only selected when the backend confirms it is available for the user.
@@ -54,6 +67,7 @@ export const DEFAULT_CONFIG: PlaygroundConfig = {
   presence_penalty: 0,
   seed: null,
   stream: true,
+  endpoint: 'chat-completions',
 }
 
 export const DEFAULT_PARAMETER_ENABLED: ParameterEnabled = {

@@ -428,8 +428,8 @@ For commercial licensing, please contact support@quantumnous.com
  *     cards/borders rather than tinting them with the clay accent).
  *   - `simple-large`: keeps intentionally neutral, high-contrast surfaces. */
 [data-theme-preset]:not([data-theme-preset='default']):not(
-  [data-theme-preset='anthropic']
-):not([data-theme-preset='simple-large']) {
+    [data-theme-preset='anthropic']
+  ):not([data-theme-preset='simple-large']) {
   --card: color-mix(in oklch, var(--primary) 3%, var(--background));
   --popover: color-mix(in oklch, var(--primary) 5%, var(--background));
   --muted: color-mix(in oklch, var(--primary) 7%, var(--background));
@@ -736,7 +736,9 @@ For commercial licensing, please contact support@quantumnous.com
  * page content alike are centered. Only kicks in once the viewport exceeds the
  * clamp value. */
 @media (min-width: 1280px) {
-  [data-theme-content-layout='centered'] [data-slot='sidebar-inset'] > * {
+  [data-theme-content-layout='centered']
+    [data-slot='sidebar-inset']
+    > :not(:has([data-playground-workspace])) {
     max-width: var(--max-content-width, 1280px);
     margin-inline: auto;
     width: 100%;

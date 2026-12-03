@@ -20,6 +20,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
@@ -31,10 +32,13 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { NavGroup } from '@/components/layout/components/nav-group'
 import { checkIsActive } from '@/components/layout/lib/url-utils'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { invalidateModelPricing } from '@/features/model-pricing/api'
 import {
   parseSidebarModulesAdmin,
@@ -93,6 +97,87 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true) {
   )
   return result
 }
+
+describe('playground sidebar', () => {
+  async function renderPlaygroundNav(path: string) {
+    const root = createRootRoute({
+      component: function PlaygroundNav() {
+        const group = useSidebarData().navGroups[0]
+        return (
+          <SidebarProvider>
+            <NavGroup {...group} items={group.items.slice(0, 1)} />
+          </SidebarProvider>
+        )
+      },
+    })
+    const routes = [
+      '/',
+      '/playground',
+      '/playground/image',
+      '/playground/decision',
+    ].map((routePath) =>
+      createRoute({
+        getParentRoute: () => root,
+        path: routePath,
+        component: () => null,
+      })
+    )
+    const router = createRouter({
+      routeTree: root.addChildren(routes),
+      history: createMemoryHistory({ initialEntries: [path] }),
+    })
+    await router.load()
+    render(<RouterProvider router={router} />)
+  }
+
+  it('expands the three playground links in the sidebar and collapses on Enter', async () => {
+    await renderPlaygroundNav('/')
+    const trigger = screen.getByRole('button', { name: 'Playground' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    const user = userEvent.setup()
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute(
+      'href',
+      '/playground'
+    )
+    expect(
+      screen.getByRole('link', { name: 'Image generation' })
+    ).toHaveAttribute('href', '/playground/image')
+    expect(screen.getByRole('link', { name: 'Decision test' })).toHaveAttribute(
+      'href',
+      '/playground/decision'
+    )
+
+    await user.keyboard('{Enter}')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Chat' })).not.toBeInTheDocument()
+  })
+
+  it('opens the playground menu on a direct visit to an active subpage', async () => {
+    await renderPlaygroundNav('/playground/image')
+    expect(screen.getByRole('button', { name: 'Playground' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(
+      screen.getByRole('link', { name: 'Image generation' })
+    ).toHaveAttribute('aria-current', 'page')
+  })
+
+  it.each([
+    [{ chat: { enabled: true, playground: false } }, undefined],
+    [undefined, { chat: { enabled: true, playground: false } }],
+  ])(
+    'hides every playground mode when the module is disabled (%j, %j)',
+    (admin, user) => {
+      const { result } = sidebarFor(admin, user)
+      const chat = result.current.find((group) => group.id === 'chat')
+      expect(chat?.items.flatMap((item) => item.items ?? [])).toHaveLength(0)
+    }
+  )
+})
 
 describe('security sidebar visibility', () => {
   it('old configurations show Security & Access immediately after Profile and keep API Keys', () => {

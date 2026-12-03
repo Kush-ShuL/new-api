@@ -24,6 +24,7 @@ import {
   FileText,
   FlaskConical,
   HeartPulse,
+  ImageIcon,
   Key,
   LayoutDashboard,
   ListTodo,
@@ -61,8 +62,20 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         items: [
           {
             title: t('Playground'),
-            url: '/playground',
             icon: FlaskConical,
+            items: [
+              { title: t('Chat'), url: '/playground', icon: MessageSquare },
+              {
+                title: t('Image generation'),
+                url: '/playground/image',
+                icon: ImageIcon,
+              },
+              {
+                title: t('Decision test'),
+                url: '/playground/decision',
+                icon: Workflow,
+              },
+            ],
           },
           {
             title: t('Chat'),

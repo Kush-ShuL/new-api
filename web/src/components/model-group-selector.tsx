@@ -38,6 +38,7 @@ For commercial licensing, please contact support@quantumnous.com
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ModelIdentity } from '@/components/model-identity'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -60,6 +61,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useModelCustomizations } from '@/hooks/use-model-customizations'
 import { cn } from '@/lib/utils'
 
 import { formatGroupDetail } from './model-group-selector/group-detail'
@@ -71,6 +73,7 @@ import {
 interface ModelOption {
   label: string
   value: string
+  icon?: string
   category?: string
   description?: string
 }
@@ -553,6 +556,8 @@ export interface ModelGroupSelectorProps {
   groups: GroupOption[]
   onGroupChange: (value: string) => void
   // Common props
+  align?: 'start' | 'end'
+  side?: 'top' | 'bottom'
   className?: string
   disabled?: boolean
 }
@@ -569,6 +574,8 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
   groups,
   onGroupChange,
   className,
+  align = 'end',
+  side = 'top',
   disabled = false,
 }) => {
   const { t } = useTranslation()
@@ -578,6 +585,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
   const groupScrollContainerRef = useRef<HTMLDivElement | null>(null)
   const selectedGroupOptionRef = useRef<HTMLButtonElement | null>(null)
   const selectedModelOptionRef = useRef<HTMLDivElement | null>(null)
+  const customizations = useModelCustomizations()
 
   const currentModel = useMemo(
     () => models.find((model) => model.value === selectedModel),
@@ -597,6 +605,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
       const searchableText = [
         model.label,
         model.value,
+        customizations[model.value]?.display_name || '',
         model.description || '',
         model.category || '',
       ]
@@ -605,7 +614,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
 
       return searchableText.includes(query)
     })
-  }, [models, searchQuery])
+  }, [models, searchQuery, customizations])
 
   const handleModelChange = useCallback(
     (value: string) => {
@@ -648,6 +657,13 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
   const renderTrigger = () => (
     <Button
       aria-expanded={open}
+      aria-label={[
+        t('Select Model'),
+        customizations[selectedModel]?.display_name || currentModel?.label,
+        currentGroup?.label,
+      ]
+        .filter(Boolean)
+        .join(', ')}
       className={cn(
         'h-8 max-w-[15rem] justify-start gap-2 border px-2.5 font-medium shadow-none',
         'bg-background/80 hover:bg-accent/70 text-foreground',
@@ -655,18 +671,23 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
         className
       )}
       disabled={disabled}
-      role='combobox'
       size='sm'
       variant='outline'
     >
-      <CpuIcon className='text-muted-foreground size-4 shrink-0' />
-      <span className='min-w-0 truncate text-xs'>
-        {currentModel?.label || t('Model')}
-      </span>
-      <span className='bg-muted text-muted-foreground hidden max-w-20 shrink-0 rounded px-1.5 py-0.5 text-[10px] sm:inline-flex'>
+      {currentModel ? (
+        <ModelIdentity
+          name={currentModel.value}
+          label={currentModel.label}
+          icon={currentModel.icon}
+          size={18}
+          fallbackIcon={<CpuIcon className='text-muted-foreground size-4' />}
+        />
+      ) : (
+        <span className='truncate'>{t('Model')}</span>
+      )}
+      <span className='text-muted-foreground ms-auto hidden max-w-20 shrink-0 truncate text-xs sm:block'>
         {currentGroup?.label || t('Group')}
       </span>
-      <ChevronsUpDown className='text-muted-foreground ml-auto size-3.5 shrink-0 opacity-60' />
     </Button>
   )
 
@@ -748,6 +769,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
           <CommandGroup className='p-1'>
             {filteredModels.map((model) => (
               <CommandItem
+                data-checked={selectedModel === model.value}
                 className={cn(
                   modelGroupSelectorLayoutClasses.modelItem,
                   selectedModel === model.value
@@ -771,14 +793,17 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
                       : modelGroupSelectorLayoutClasses.unselectedModelText
                   )}
                 >
-                  {model.label}
+                  <ModelIdentity
+                    name={model.value}
+                    label={model.label}
+                    icon={model.icon}
+                    size={18}
+                    showId
+                    fallbackIcon={
+                      <CpuIcon className='text-muted-foreground size-4' />
+                    }
+                  />
                 </span>
-                <Check
-                  className={cn(
-                    'size-3.5 shrink-0',
-                    selectedModel === model.value ? 'opacity-100' : 'opacity-0'
-                  )}
-                />
               </CommandItem>
             ))}
           </CommandGroup>
@@ -810,7 +835,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
   return isMobile ? (
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>{renderTrigger()}</DrawerTrigger>
-      <DrawerContent className='flex max-h-[80vh] min-h-[60vh] flex-col'>
+      <DrawerContent className='flex max-h-[80vh] flex-col'>
         <DrawerHeader className='pb-3 text-left'>
           <DrawerTitle>{t('Select Model')}</DrawerTitle>
         </DrawerHeader>
@@ -823,13 +848,13 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={renderTrigger()} />
       <PopoverContent
-        align='end'
+        align={align}
         className={cn(
           'bg-popover z-50 w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl border p-0 shadow-lg',
           modelGroupSelectorLayoutClasses.desktopPanel
         )}
         collisionPadding={8}
-        side='top'
+        side={side}
         sideOffset={8}
       >
         {renderContent()}

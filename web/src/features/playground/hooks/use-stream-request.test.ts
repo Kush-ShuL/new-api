@@ -78,6 +78,38 @@ const noopCallbacks = {
 }
 
 describe('latest-wins stream request coordination', () => {
+  test('dispatches Responses named events and completes without a DONE sentinel', async () => {
+    const source = new FakeStreamSource()
+    const controller = createStreamRequestController({
+      getHeaders: async () => ({}),
+      createSource: () => source,
+      setStreaming: () => undefined,
+    })
+    const updates: string[] = []
+    let completed = false
+
+    await controller.send(
+      payload,
+      {
+        ...noopCallbacks,
+        onUpdate: (_, text) => updates.push(text),
+        onComplete: () => {
+          completed = true
+        },
+      },
+      'responses'
+    )
+    source.emit(
+      'response.output_text.delta',
+      '{"type":"response.output_text.delta","delta":"Hello"}'
+    )
+    source.emit('response.completed', '{"type":"response.completed"}')
+
+    expect(updates).toEqual(['Hello'])
+    expect(completed).toBe(true)
+    expect(source.closed).toBe(true)
+  })
+
   test('only creates a stream for the latest header request', async () => {
     const firstHeaders = deferred<Record<string, string>>()
     const secondHeaders = deferred<Record<string, string>>()

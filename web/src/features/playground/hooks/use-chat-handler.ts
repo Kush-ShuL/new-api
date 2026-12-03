@@ -25,7 +25,6 @@ import { sendChatCompletion } from '../api'
 import { ERROR_MESSAGES } from '../constants'
 import {
   applyStreamingChunk,
-  buildChatCompletionPayload,
   updateAssistantMessageWithError,
   updateLastAssistantMessage,
   parseRequestErrorDetails,
@@ -35,12 +34,20 @@ import {
   isAssistantMessageFinal,
   isAssistantMessagePending,
 } from '../lib'
-import type { Message, PlaygroundConfig, ParameterEnabled } from '../types'
+import { buildPlaygroundChatRequest } from '../lib/streaming/payload-builder'
+import type {
+  Message,
+  PlaygroundConfig,
+  ParameterEnabled,
+  PlaygroundRequestBody,
+} from '../types'
 import { useStreamRequest } from './use-stream-request'
 
 interface UseChatHandlerOptions {
   config: PlaygroundConfig
   parameterEnabled: ParameterEnabled
+  extraParameters: PlaygroundRequestBody | null
+  webSearch: boolean
   onMessageUpdate: (updater: (prev: Message[]) => Message[]) => void
 }
 
@@ -70,6 +77,8 @@ function mergePendingStreamChunk(
 export function useChatHandler({
   config,
   parameterEnabled,
+  extraParameters,
+  webSearch,
   onMessageUpdate,
 }: UseChatHandlerOptions) {
   const { t } = useTranslation()
@@ -243,28 +252,25 @@ export function useChatHandler({
 
   // Send streaming chat request
   const sendStreamingChat = useCallback(
-    (messages: Message[]) => {
+    (payload: PlaygroundRequestBody) => {
       const generation = requestGenerationRef.current + 1
       requestGenerationRef.current = generation
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
       discardPendingStreamUpdates(generation)
       setIsRequesting(true)
-      const payload = buildChatCompletionPayload(
-        messages,
-        config,
-        parameterEnabled
-      )
       void sendStreamRequest(
+        config.endpoint,
         payload,
+        config.group,
         (type, chunk) => handleStreamUpdate(generation, type, chunk),
         () => handleStreamComplete(generation),
         (error, errorCode) => handleStreamError(generation, error, errorCode)
       )
     },
     [
-      config,
-      parameterEnabled,
+      config.endpoint,
+      config.group,
       sendStreamRequest,
       discardPendingStreamUpdates,
       handleStreamUpdate,
@@ -275,12 +281,7 @@ export function useChatHandler({
 
   // Send non-streaming chat request
   const sendNonStreamingChat = useCallback(
-    async (messages: Message[]) => {
-      const payload = buildChatCompletionPayload(
-        messages,
-        config,
-        parameterEnabled
-      )
+    async (payload: PlaygroundRequestBody) => {
       const generation = requestGenerationRef.current + 1
       const abortController = new AbortController()
 
@@ -293,7 +294,9 @@ export function useChatHandler({
       try {
         setIsRequesting(true)
         const response = await sendChatCompletion(
+          config.endpoint,
           payload,
+          config.group,
           abortController.signal
         )
         if (
@@ -337,8 +340,8 @@ export function useChatHandler({
       }
     },
     [
-      config,
-      parameterEnabled,
+      config.endpoint,
+      config.group,
       stopStream,
       discardPendingStreamUpdates,
       onMessageUpdate,
@@ -349,13 +352,30 @@ export function useChatHandler({
   // Send chat request (stream or non-stream based on config)
   const sendChat = useCallback(
     (messages: Message[]) => {
+      if (!extraParameters) return
+      const payload = buildPlaygroundChatRequest(
+        messages,
+        config,
+        parameterEnabled,
+        {
+          extra: extraParameters,
+          webSearch,
+        }
+      )
       if (config.stream) {
-        sendStreamingChat(messages)
+        sendStreamingChat(payload)
       } else {
-        sendNonStreamingChat(messages)
+        void sendNonStreamingChat(payload)
       }
     },
-    [config.stream, sendStreamingChat, sendNonStreamingChat]
+    [
+      config,
+      parameterEnabled,
+      extraParameters,
+      webSearch,
+      sendStreamingChat,
+      sendNonStreamingChat,
+    ]
   )
 
   // Stop generation

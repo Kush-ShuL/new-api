@@ -24,6 +24,11 @@ import {
 } from '../layout'
 
 describe('model group selector layout', () => {
+  test('sizes a short model list to its contents and caps a long list', () => {
+    const classes = modelGroupSelectorLayoutClasses.desktopContent.split(' ')
+    expect(classes.some((item) => item.startsWith('h-'))).toBe(false)
+    expect(classes).toContain('max-h-[min(50vh,28rem)]')
+  })
   test('keeps group options at a fixed height and aligned to the top', () => {
     const groupScrollClasses =
       modelGroupSelectorLayoutClasses.groupScroll.split(' ')

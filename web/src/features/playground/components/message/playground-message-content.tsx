@@ -155,7 +155,9 @@ export function PlaygroundMessageContent({
               variant='flat'
               className={cn(getMessageContentStyles())}
             >
-              <Response final={isMessageFinal}>{displayContent}</Response>
+              <Response className='text-wrap' final={isMessageFinal}>
+                {displayContent}
+              </Response>
             </MessageContent>
           )}
           <MessageMetadata alignment={alignment} message={message} />

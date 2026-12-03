@@ -179,7 +179,7 @@ export function isPendingAssistantMessage(message?: Message): boolean {
 type ChatCompletionChoice = ChatCompletionResponse['choices'][number]
 
 export function hasChatCompletionChoice(
-  response: ChatCompletionResponse
+  response: Pick<ChatCompletionResponse, 'choices'>
 ): boolean {
   return Boolean(response.choices?.[0])
 }
@@ -199,7 +199,7 @@ export function applyChatCompletionChoice(
 
 export function applyChatCompletionResponse(
   message: Message,
-  response: ChatCompletionResponse
+  response: Pick<ChatCompletionResponse, 'choices'>
 ): Message | null {
   const choice = response.choices?.[0]
 

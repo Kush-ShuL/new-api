@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { SlidersHorizontalIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input'
@@ -54,6 +55,8 @@ import {
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 
 type PlaygroundParameterPanelProps = {
+  children: ReactNode
+  invalidRequest?: boolean
   config: PlaygroundConfig
   disabled?: boolean
   onConfigChange: <K extends keyof PlaygroundConfig>(
@@ -72,6 +75,7 @@ type PlaygroundParameterContentProps = PlaygroundParameterPanelProps & {
 }
 
 function PlaygroundParameterContent({
+  children,
   compact = false,
   config,
   disabled,
@@ -101,96 +105,98 @@ function PlaygroundParameterContent({
         compact ? 'px-4 pb-4' : 'p-1'
       )}
     >
-      {PLAYGROUND_PARAMETER_CONTROLS.map((control) => {
-        const enabled = parameterEnabled[control.key]
-        const value = config[control.key]
-        const controlId = `playground-${control.key}`
+      {children}
+      {config.endpoint === 'chat-completions' &&
+        PLAYGROUND_PARAMETER_CONTROLS.map((control) => {
+          const enabled = parameterEnabled[control.key]
+          const value = config[control.key]
+          const controlId = `playground-${control.key}`
 
-        return (
-          <div
-            className={cn(
-              'border-border/70 bg-background/60 grid gap-2 rounded-lg border p-3 transition-opacity',
-              (!enabled || disabled) && 'opacity-55'
-            )}
-            key={control.key}
-          >
-            <div className='flex items-start justify-between gap-3'>
-              <div className='min-w-0 space-y-1'>
-                <div className='flex min-w-0 items-center gap-2'>
-                  <label
-                    className='truncate text-sm leading-5 font-medium'
-                    htmlFor={controlId}
-                  >
-                    {t(control.labelKey)}
-                  </label>
-                  <Badge
-                    className='h-5 max-w-24 shrink-0 px-1.5 font-mono text-[11px]'
-                    variant='outline'
-                  >
-                    {t(getParameterControlValueText(control.key, value))}
-                  </Badge>
+          return (
+            <div
+              className={cn(
+                'border-border/70 bg-background/60 grid gap-2 rounded-lg border p-3 transition-opacity',
+                (!enabled || disabled) && 'opacity-55'
+              )}
+              key={control.key}
+            >
+              <div className='flex items-start justify-between gap-3'>
+                <div className='min-w-0 space-y-1'>
+                  <div className='flex min-w-0 items-center gap-2'>
+                    <label
+                      className='truncate text-sm leading-5 font-medium'
+                      htmlFor={controlId}
+                    >
+                      {t(control.labelKey)}
+                    </label>
+                    <Badge
+                      className='h-5 max-w-24 shrink-0 px-1.5 font-mono text-[11px]'
+                      variant='outline'
+                    >
+                      {t(getParameterControlValueText(control.key, value))}
+                    </Badge>
+                  </div>
+                  <p className='text-muted-foreground text-xs leading-4'>
+                    {t(control.descriptionKey)}
+                  </p>
                 </div>
-                <p className='text-muted-foreground text-xs leading-4'>
-                  {t(control.descriptionKey)}
-                </p>
+
+                <Switch
+                  aria-label={t('Enable {{parameter}}', {
+                    parameter: t(control.labelKey),
+                  })}
+                  checked={enabled}
+                  disabled={disabled}
+                  onCheckedChange={(checked) =>
+                    onParameterEnabledChange(control.key, checked)
+                  }
+                  size='sm'
+                />
               </div>
 
-              <Switch
-                aria-label={t('Enable {{parameter}}', {
-                  parameter: t(control.labelKey),
-                })}
-                checked={enabled}
-                disabled={disabled}
-                onCheckedChange={(checked) =>
-                  onParameterEnabledChange(control.key, checked)
-                }
-                size='sm'
-              />
-            </div>
-
-            {control.valueType === 'slider' ? (
-              <Slider
-                className='py-1.5'
-                disabled={disabled || !enabled}
-                id={controlId}
-                max={control.max}
-                min={control.min}
-                onValueChange={(nextValue) => {
-                  const firstValue = Array.isArray(nextValue)
-                    ? nextValue[0]
-                    : nextValue
-                  updateParameterConfig(
-                    control.key,
-                    normalizeParameterNumberValue(control.key, firstValue)
-                  )
-                }}
-                step={control.step}
-                value={[Number(value)]}
-              />
-            ) : (
-              <Input
-                disabled={disabled || !enabled}
-                id={controlId}
-                inputMode='numeric'
-                max={control.max}
-                min={control.min}
-                onChange={(event) => {
-                  updateParameterConfig(
-                    control.key,
-                    normalizeParameterNumberValue(
+              {control.valueType === 'slider' ? (
+                <Slider
+                  className='py-1.5'
+                  disabled={disabled || !enabled}
+                  id={controlId}
+                  max={control.max}
+                  min={control.min}
+                  onValueChange={(nextValue) => {
+                    const firstValue = Array.isArray(nextValue)
+                      ? nextValue[0]
+                      : nextValue
+                    updateParameterConfig(
                       control.key,
-                      event.target.value
+                      normalizeParameterNumberValue(control.key, firstValue)
                     )
-                  )
-                }}
-                step={control.step}
-                type='number'
-                value={value ?? ''}
-              />
-            )}
-          </div>
-        )
-      })}
+                  }}
+                  step={control.step}
+                  value={[Number(value)]}
+                />
+              ) : (
+                <Input
+                  disabled={disabled || !enabled}
+                  id={controlId}
+                  inputMode='numeric'
+                  max={control.max}
+                  min={control.min}
+                  onChange={(event) => {
+                    updateParameterConfig(
+                      control.key,
+                      normalizeParameterNumberValue(
+                        control.key,
+                        event.target.value
+                      )
+                    )
+                  }}
+                  step={control.step}
+                  type='number'
+                  value={value ?? ''}
+                />
+              )}
+            </div>
+          )
+        })}
     </div>
   )
 }
@@ -198,21 +204,16 @@ function PlaygroundParameterContent({
 export function PlaygroundParameterPanel(props: PlaygroundParameterPanelProps) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
-  const activeCount = PLAYGROUND_PARAMETER_CONTROLS.filter(
-    (control) => props.parameterEnabled[control.key]
-  ).length
 
   const trigger = (
     <PromptInputButton
       aria-label={t('Parameters')}
-      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 relative font-medium'
+      aria-invalid={props.invalidRequest || undefined}
+      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 aria-invalid:text-destructive font-medium'
       disabled={props.disabled}
       variant='ghost'
     >
       <SlidersHorizontalIcon size={16} />
-      <span className='bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold'>
-        {activeCount}
-      </span>
     </PromptInputButton>
   )
 
@@ -255,9 +256,6 @@ export function PlaygroundParameterPanel(props: PlaygroundParameterPanelProps) {
       >
         <div className='space-y-1 px-1'>
           <div className='text-sm font-semibold'>{t('Parameter settings')}</div>
-          <div className='text-muted-foreground text-xs leading-4'>
-            {t('Only enabled parameters are sent with the request.')}
-          </div>
         </div>
         <PlaygroundParameterContent {...props} />
       </PopoverContent>

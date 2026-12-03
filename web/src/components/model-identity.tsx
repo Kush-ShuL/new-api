@@ -16,12 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ReactNode } from 'react'
+
 import { useModelCustomizations } from '@/hooks/use-model-customizations'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
 export function ModelIdentity(props: {
   name: string
+  label?: string
   icon?: string
+  fallbackIcon?: ReactNode
   size?: number
   showId?: boolean
   showIcon?: boolean
@@ -32,14 +36,17 @@ export function ModelIdentity(props: {
       className='inline-flex max-w-full min-w-0 items-center gap-2'
       title={props.name}
     >
-      {props.showIcon !== false && (custom?.icon || props.icon) && (
-        <span className='shrink-0' aria-hidden='true'>
-          {getLobeIcon(custom?.icon || props.icon, props.size ?? 24)}
-        </span>
-      )}
+      {props.showIcon !== false &&
+        (custom?.icon || props.icon || props.fallbackIcon) && (
+          <span className='shrink-0' aria-hidden='true'>
+            {custom?.icon || props.icon
+              ? getLobeIcon(custom?.icon || props.icon, props.size ?? 24)
+              : props.fallbackIcon}
+          </span>
+        )}
       <span className='min-w-0'>
         <span className='block truncate'>
-          {custom?.display_name || props.name}
+          {custom?.display_name || props.label || props.name}
         </span>
         {props.showId && custom?.display_name && (
           <span className='text-muted-foreground block truncate text-xs'>
