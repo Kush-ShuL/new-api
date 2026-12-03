@@ -20,13 +20,15 @@ import { API_ENDPOINTS } from '../constants'
 import type { PlaygroundRequestBody } from '../types'
 import { asPlaygroundObject } from './playground-json'
 
+export type PlaygroundInputImage = { id: string; file: File }
+
 export function buildPlaygroundImageRequest(
   input: {
     model: string
     prompt: string
     size?: string
     quality?: string
-    file?: File
+    images: PlaygroundInputImage[]
   },
   extra: PlaygroundRequestBody
 ) {
@@ -40,7 +42,7 @@ export function buildPlaygroundImageRequest(
   if (input.size) params.size = input.size
   if (input.quality) params.quality = input.quality
 
-  if (!input.file) {
+  if (!input.images.length) {
     return { endpoint: API_ENDPOINTS.IMAGE_GENERATIONS, body: params }
   }
 
@@ -56,7 +58,8 @@ export function buildPlaygroundImageRequest(
     }
     body.set(key, typeof value === 'string' ? value : JSON.stringify(value))
   }
-  body.set('image', input.file)
+  const field = input.images.length === 1 ? 'image' : 'image[]'
+  for (const image of input.images) body.append(field, image.file)
   return { endpoint: API_ENDPOINTS.IMAGE_EDITS, body }
 }
 

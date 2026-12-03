@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -31,6 +31,7 @@ import { PlaygroundTask } from '../playground-task'
 vi.mock('../../api', () => ({ getUserGroups: vi.fn(), getUserModels: vi.fn() }))
 
 beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(getUserGroups).mockResolvedValue([
     { value: 'default', label: 'default', ratio: 1 },
   ])
@@ -49,11 +50,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderTask(mode: PlaygroundTaskMode = 'image') {
-  const client = new QueryClient({
+function renderTask(
+  mode: PlaygroundTaskMode = 'image',
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  render(
+) {
+  return render(
     <QueryClientProvider client={client}>
       <PlaygroundTask mode={mode} />
     </QueryClientProvider>
@@ -208,6 +211,116 @@ it('submits the selected input as a file to image edits', async () => {
   expect(body.get('image')).toEqual(file)
   expect(body.get('model')).toBe('image-model')
   expect(body.get('prompt')).toBe('Edit the lake')
+})
+
+it('appends batches of input images, removes one and sends the rest in order in one edit', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: [] } })
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reference')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+  renderTask()
+  const user = userEvent.setup()
+  const input = screen.getByLabelText('Upload file', { selector: 'input' })
+  const files = ['sky.png', 'lake.png', 'trees.png'].map(
+    (name) => new File([name], name, { type: 'image/png' })
+  )
+  await user.upload(input, files.slice(0, 2))
+  await user.upload(input, files[2])
+  await user.click(screen.getByRole('button', { name: 'Remove lake.png' }))
+  expect(screen.queryByText('lake.png')).not.toBeInTheDocument()
+  await user.type(screen.getByRole('textbox', { name: 'Prompt' }), 'Combine')
+  await user.click(screen.getByRole('button', { name: 'Generate' }))
+  expect(post).toHaveBeenCalledTimes(1)
+  const [path, body] = post.mock.calls[0]
+  expect(path).toBe('/pg/images/edits')
+  expect((body as FormData).getAll('image[]')).toEqual([files[0], files[2]])
+})
+
+it('keeps the edit running after leaving, then restores its images and prompt on return', async () => {
+  let finish!: () => void
+  const reply = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const post = vi.spyOn(api, 'post').mockImplementation(async () => {
+    await reply
+    return { data: { data: [{ url: '/blue-hour.png' }] } }
+  })
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reference')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+  const client = new QueryClient()
+  const first = renderTask('image', client)
+  const user = userEvent.setup()
+  await user.upload(
+    screen.getByLabelText('Upload file', { selector: 'input' }),
+    [
+      new File(['lake'], 'lake.png', { type: 'image/png' }),
+      new File(['sky'], 'sky.png', { type: 'image/png' }),
+    ]
+  )
+  await user.type(screen.getByRole('textbox', { name: 'Prompt' }), 'Blue hour')
+  await user.click(screen.getByRole('button', { name: 'Generate' }))
+  const output = screen.getByRole('region', { name: 'Output Images' })
+  expect(within(output).getByRole('status')).toHaveTextContent('Generating...')
+  first.unmount()
+  const signal = post.mock.calls[0][2]?.signal
+  expect(signal?.aborted).toBe(false)
+  const pending = renderTask('image', client)
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible()
+  pending.unmount()
+  await act(async () => {
+    finish()
+    await reply
+  })
+  renderTask('image', client)
+  expect(
+    await screen.findByRole('img', { name: 'Generated image' })
+  ).toHaveAttribute('src', '/blue-hour.png')
+  expect(screen.getByRole('textbox', { name: 'Prompt' })).toHaveValue(
+    'Blue hour'
+  )
+  expect(screen.getByText('lake.png')).toBeVisible()
+  expect(screen.getByText('sky.png')).toBeVisible()
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('ignores a cancelled edit that finishes after its replacement generation', async () => {
+  let finish!: () => void
+  const cancelled = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const post = vi
+    .spyOn(api, 'post')
+    .mockImplementationOnce(async () => {
+      await cancelled
+      return { data: { data: [{ url: '/cancelled.png' }] } }
+    })
+    .mockResolvedValueOnce({ data: { data: [{ url: '/new.png' }] } })
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reference')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+  renderTask()
+  const user = userEvent.setup()
+  await user.upload(
+    screen.getByLabelText('Upload file', { selector: 'input' }),
+    new File(['sky'], 'sky.png', { type: 'image/png' })
+  )
+  await user.type(screen.getByRole('textbox', { name: 'Prompt' }), 'Blue sky')
+  await user.click(screen.getByRole('button', { name: 'Generate' }))
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Remove sky.png' }))
+  await user.click(screen.getByRole('button', { name: 'Generate' }))
+  await screen.findByRole('img', { name: 'Generated image' })
+  await act(async () => {
+    finish()
+    await cancelled
+  })
+  expect(screen.getByRole('img', { name: 'Generated image' })).toHaveAttribute(
+    'src',
+    '/new.png'
+  )
+  expect(post.mock.calls.map(([path]) => path)).toEqual([
+    '/pg/images/edits',
+    '/pg/images/generations',
+  ])
 })
 
 it('submits a decision question and shows its probability with access to the raw response', async () => {

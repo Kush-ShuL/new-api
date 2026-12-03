@@ -18,8 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BracesIcon, ImageIcon, ListChecksIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { nanoid } from 'nanoid'
+import { useEffect, useMemo, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 
 import {
   CodeBlock,
@@ -44,49 +46,37 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 import { getUserGroups, getUserModels } from '../api'
-import {
-  API_ENDPOINTS,
-  DEFAULT_GROUP,
-  PLAYGROUND_GROUP_HEADER,
-} from '../constants'
+import { API_ENDPOINTS, PLAYGROUND_GROUP_HEADER } from '../constants'
+import { usePlaygroundTaskWorkspace } from '../hooks/use-playground-task-workspace'
 import { getGroupFallback, parseRequestErrorDetails } from '../lib'
-import {
-  initialDecisionDraft,
-  isDecisionReady,
-} from '../lib/playground-decisions'
+import { isDecisionReady } from '../lib/playground-decisions'
 import {
   buildPlaygroundImageRequest,
   getPlaygroundImageSources,
 } from '../lib/playground-images'
 import { parsePlaygroundJSON } from '../lib/playground-json'
+import type { PlaygroundTaskForm } from '../lib/storage/image-workspace'
 import type { PlaygroundTaskMode } from '../types'
+import { ImageGenerationCanvas } from './image-generation-canvas'
 import { PlaygroundDecisionResult } from './playground-decision-result'
 import { PlaygroundDecisionSettings } from './playground-decision-settings'
-import {
-  PlaygroundImageSettings,
-  type PlaygroundInputImage,
-} from './playground-image-settings'
+import { PlaygroundImageSettings } from './playground-image-settings'
 
 export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
   const { t } = useTranslation()
   const isImage = mode === 'image'
-  const [group, setGroup] = useState(DEFAULT_GROUP as string)
-  const [model, setModel] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [size, setSize] = useState('default')
-  const [customSize, setCustomSize] = useState('')
-  const [quality, setQuality] = useState('default')
-  const [inputImage, setInputImage] = useState<PlaygroundInputImage | null>(
-    null
-  )
-  const [draft, setDraft] = useState(isImage ? '' : initialDecisionDraft)
-  const request = useRef<AbortController | null>(null)
-
-  useEffect(() => () => request.current?.abort(), [])
-  const inputPreview = inputImage?.preview
+  const { store, restoring } = usePlaygroundTaskWorkspace(mode)
+  const { form, images, request, result, error } = useStore(store)
+  const { group, model, prompt, size, customSize, quality, draft } = form
+  const pending = Boolean(request)
+  const disabled = pending || restoring
   useEffect(() => {
-    if (inputPreview) return () => URL.revokeObjectURL(inputPreview)
-  }, [inputPreview])
+    if (!isImage) return () => store.getState().request?.abort()
+  }, [isImage, store])
+
+  function editForm(patch: Partial<PlaygroundTaskForm>) {
+    store.setState((current) => ({ form: { ...current.form, ...patch } }))
+  }
 
   const groups = useQuery({
     queryKey: ['playground-groups'],
@@ -98,7 +88,7 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
     queryFn: () => getUserModels(selectedGroup),
     enabled: groups.isSuccess && Boolean(groups.data.length),
   })
-  const withInputImage = Boolean(inputImage)
+  const withInputImage = images.length > 0
   const availableModels = useMemo(() => {
     const endpoint = isImage ? 'image-generation' : 'openai-decisions'
     const output = isImage ? 'image' : 'decision'
@@ -137,6 +127,7 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
     size === 'custom' && !/^[1-9]\d*x[1-9]\d*$/.test(requestedSize)
   const task = useMutation({
     meta: { errorToast: false },
+    retry: false,
     mutationFn: async (signal: AbortSignal) => {
       const extra = { ...payload }
       delete extra.group
@@ -147,7 +138,7 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
               prompt,
               size: requestedSize === 'default' ? undefined : requestedSize,
               quality: quality === 'default' ? undefined : quality,
-              file: inputImage?.file,
+              images,
             },
             extra
           )
@@ -170,23 +161,40 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
     (isImage
       ? Boolean(prompt.trim()) && !customSizeInvalid
       : isDecisionReady(payload)) &&
-    !task.isPending
+    !disabled
   const imageSources = useMemo(
-    () => (isImage ? getPlaygroundImageSources(task.data?.response) : []),
-    [isImage, task.data]
+    () => (isImage ? getPlaygroundImageSources(result?.response) : []),
+    [isImage, result]
   )
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || store.getState().request) return
     const controller = new AbortController()
-    request.current = controller
-    task.mutate(controller.signal)
+    store.setState({
+      request: controller,
+      error: null,
+      form: { ...form, group: selectedGroup, model: selectedModel },
+      result: isImage ? result : null,
+    })
+    try {
+      const response = await task.mutateAsync(controller.signal)
+      if (!controller.signal.aborted) {
+        store.setState({ result: response, request: null })
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        store.setState({
+          error: parseRequestErrorDetails(cause).errorMessage,
+          request: null,
+        })
+      }
+    }
   }
 
   function cancelRequest() {
-    request.current?.abort()
-    task.reset()
+    store.getState().request?.abort()
+    store.setState({ request: null, error: null })
   }
 
   const title = isImage ? t('Image generation') : t('Decision test')
@@ -210,11 +218,11 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
             side='bottom'
             selectedModel={selectedModel}
             models={availableModels}
-            onModelChange={setModel}
+            onModelChange={(model) => editForm({ model })}
             selectedGroup={selectedGroup}
             groups={groups.data ?? []}
-            onGroupChange={setGroup}
-            disabled={task.isPending || groups.isPending}
+            onGroupChange={(group) => editForm({ group })}
+            disabled={disabled || groups.isPending}
             className='h-9 w-full max-w-full'
           />
           {models.isSuccess && !availableModels.length && (
@@ -232,13 +240,25 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
                   customSizeInvalid && Boolean(customSize.trim())
                 }
                 quality={quality}
-                inputImage={inputImage}
-                disabled={task.isPending}
-                onPromptChange={setPrompt}
-                onSizeChange={setSize}
-                onCustomSizeChange={setCustomSize}
-                onQualityChange={setQuality}
-                onImageChange={setInputImage}
+                images={images}
+                disabled={disabled}
+                onPromptChange={(prompt) => editForm({ prompt })}
+                onSizeChange={(size) => editForm({ size })}
+                onCustomSizeChange={(customSize) => editForm({ customSize })}
+                onQualityChange={(quality) => editForm({ quality })}
+                onAddImages={(files) =>
+                  store.setState((state) => ({
+                    images: [
+                      ...state.images,
+                      ...files.map((file) => ({ id: nanoid(), file })),
+                    ],
+                  }))
+                }
+                onRemoveImage={(id) =>
+                  store.setState((state) => ({
+                    images: state.images.filter((image) => image.id !== id),
+                  }))
+                }
               />
               <Collapsible>
                 <CollapsibleTrigger
@@ -258,10 +278,10 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
                   <JsonCodeEditor
                     ariaLabel={t('Extra parameters')}
                     aria-invalid={!payload}
-                    disabled={task.isPending}
+                    disabled={disabled}
                     placeholder='{}'
                     value={draft}
-                    onChange={setDraft}
+                    onChange={(draft) => editForm({ draft })}
                     heightClassName='h-28'
                   />
                 </CollapsibleContent>
@@ -276,26 +296,26 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
             <PlaygroundDecisionSettings
               draft={draft}
               body={payload}
-              disabled={task.isPending}
-              onChange={setDraft}
+              disabled={disabled}
+              onChange={(draft) => editForm({ draft })}
             />
           )}
         </div>
         <div className='flex shrink-0 gap-2 px-4 py-4 sm:px-6'>
-          {task.isPending && (
+          {pending && (
             <Button type='button' variant='outline' onClick={cancelRequest}>
               {t('Cancel')}
             </Button>
           )}
           <Button className='h-10 flex-1' type='submit' disabled={!canSubmit}>
-            {task.isPending && <Loader />}
+            {pending && <Loader />}
             {isImage ? t('Generate') : t('Run test')}
           </Button>
         </div>
       </form>
       <section
         aria-label={resultTitle}
-        aria-busy={task.isPending}
+        aria-busy={disabled}
         className='flex min-h-64 min-w-0 flex-col @3xl/content:min-h-0'
       >
         <h2 className='shrink-0 px-4 pt-5 pb-3 text-base font-medium sm:px-6'>
@@ -308,15 +328,16 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
               'bg-[radial-gradient(var(--border)_0.85px,transparent_0.85px)] bg-size-[16px_16px]'
           )}
         >
-          {task.isError && (
+          {error && (
             <p
               role='alert'
               className='text-destructive text-sm [overflow-wrap:anywhere]'
             >
-              {t(parseRequestErrorDetails(task.error).errorMessage)}
+              {t(error)}
             </p>
           )}
-          {task.isPending && (
+          {pending && isImage && <ImageGenerationCanvas />}
+          {(restoring || (pending && !isImage)) && (
             <div
               className='grid flex-1 place-items-center'
               role='status'
@@ -325,7 +346,7 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
               <Loader />
             </div>
           )}
-          {task.isIdle && (
+          {!disabled && !error && !result && (
             <Empty>
               <EmptyHeader>
                 <EmptyMedia>
@@ -342,13 +363,14 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
               </EmptyHeader>
             </Empty>
           )}
-          {task.isSuccess && !isImage && (
+          {!disabled && result && !isImage && (
             <PlaygroundDecisionResult
-              response={task.data.response}
-              questions={task.data.questions}
+              response={result.response}
+              questions={result.questions}
             />
           )}
-          {task.isSuccess &&
+          {!disabled &&
+            result &&
             isImage &&
             (imageSources.length > 0 ? (
               <div
@@ -370,7 +392,7 @@ export function PlaygroundTask({ mode }: { mode: PlaygroundTaskMode }) {
               </div>
             ) : (
               <CodeBlock
-                code={JSON.stringify(task.data.response, null, 2) ?? ''}
+                code={JSON.stringify(result.response, null, 2) ?? ''}
                 language='json'
                 showToolbar
               >

@@ -30,34 +30,43 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { handleServerError } from '@/lib/handle-server-error'
 
-export function ImageUpload(props: {
-  value: string
-  onChange: (value: string) => void | Promise<void>
+type ImageUploadProps = {
   label: string
   maxBytes: number
   disabled?: boolean
-  onUpload?: (file: File) => Promise<string>
-  onUploadingChange?: (uploading: boolean) => void
-  preview?: ReactNode
   renderTrigger?: (uploading: boolean) => ReactNode
   triggerClassName?: string
-  clearable?: boolean
-}) {
+} & (
+  | {
+      multiple: true
+      onSelectFiles: (files: File[]) => void
+    }
+  | {
+      multiple?: false
+      value: string
+      onChange: (value: string) => void | Promise<void>
+      onUpload?: (file: File) => Promise<string>
+      onUploadingChange?: (uploading: boolean) => void
+      preview?: ReactNode
+      clearable?: boolean
+    }
+)
+
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
+export function ImageUpload(props: ImageUploadProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [uploading, setUploading] = useState(false)
 
   async function upload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.target.files?.[0]
+    const files = [...(event.target.files ?? [])]
     event.target.value = ''
-    if (!file) return
-    if (
-      !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
-        file.type
-      ) ||
-      file.size > props.maxBytes
-    ) {
+    const valid = files.filter(
+      (file) => imageTypes.includes(file.type) && file.size <= props.maxBytes
+    )
+    if (valid.length < files.length) {
       const message =
         props.maxBytes >= 1024 * 1024
           ? t('Choose a PNG, JPEG, WebP, or GIF image up to {{size}} MB.', {
@@ -68,8 +77,13 @@ export function ImageUpload(props: {
               { size: Math.round(props.maxBytes / 1024) }
             )
       toast.error(message)
+    }
+    if (props.multiple) {
+      if (valid.length) props.onSelectFiles(valid)
       return
     }
+    const file = valid[0]
+    if (!file) return
     if (props.onUpload) {
       setUploading(true)
       props.onUploadingChange?.(true)
@@ -103,7 +117,8 @@ export function ImageUpload(props: {
         ref={input}
         id={id}
         type='file'
-        accept='image/png,image/jpeg,image/webp,image/gif'
+        accept={imageTypes.join(',')}
+        multiple={props.multiple}
         className='hidden'
         disabled={props.disabled || uploading}
         onChange={(event) => void upload(event)}
@@ -120,7 +135,8 @@ export function ImageUpload(props: {
         onClick={() => input.current?.click()}
       >
         {props.renderTrigger?.(uploading)}
-        {!props.renderTrigger &&
+        {!props.multiple &&
+          !props.renderTrigger &&
           props.value &&
           (props.preview ?? (
             <img
@@ -131,7 +147,7 @@ export function ImageUpload(props: {
           ))}
         {!props.renderTrigger && (uploading ? t('Uploading...') : props.label)}
       </Button>
-      {props.value && props.clearable !== false && (
+      {!props.multiple && props.value && props.clearable !== false && (
         <Button
           type='button'
           variant='ghost'

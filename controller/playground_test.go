@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -39,8 +41,24 @@ func TestPlaygroundImageEditKeepsMultipartParameters(t *testing.T) {
 		assert.Equal(t, "image-model", input.Model)
 		assert.Equal(t, "Edit the lake", input.Prompt)
 		assert.Equal(t, "1536x1024", input.Size)
-		require.Len(t, c.Request.MultipartForm.File["image"], 1)
-		assert.Equal(t, "input.png", c.Request.MultipartForm.File["image"][0].Filename)
+		body, err := (&openai.Adaptor{}).ConvertImageRequest(c, &relaycommon.RelayInfo{RelayMode: mode}, *input)
+		require.NoError(t, err)
+		reader, ok := body.(io.Reader)
+		require.True(t, ok)
+		upstream := httptest.NewRequest(http.MethodPost, "/v1/images/edits", reader)
+		upstream.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
+		require.NoError(t, upstream.ParseMultipartForm(1<<20))
+		images := upstream.MultipartForm.File["image[]"]
+		require.Len(t, images, 2)
+		for i, name := range []string{"sky.png", "lake.png"} {
+			assert.Equal(t, name, images[i].Filename)
+			file, err := images[i].Open()
+			require.NoError(t, err)
+			content, err := io.ReadAll(file)
+			require.NoError(t, file.Close())
+			require.NoError(t, err)
+			assert.Equal(t, "reference "+name, string(content))
+		}
 		c.Status(http.StatusNoContent)
 	})
 
@@ -49,10 +67,12 @@ func TestPlaygroundImageEditKeepsMultipartParameters(t *testing.T) {
 	for key, value := range map[string]string{"model": "image-model", "prompt": "Edit the lake", "size": "1536x1024"} {
 		require.NoError(t, writer.WriteField(key, value))
 	}
-	file, err := writer.CreateFormFile("image", "input.png")
-	require.NoError(t, err)
-	_, err = file.Write([]byte("image input"))
-	require.NoError(t, err)
+	for _, name := range []string{"sky.png", "lake.png"} {
+		file, err := writer.CreateFormFile("image[]", name)
+		require.NoError(t, err)
+		_, err = io.WriteString(file, "reference "+name)
+		require.NoError(t, err)
+	}
 	require.NoError(t, writer.Close())
 
 	request := httptest.NewRequest(http.MethodPost, "/pg/images/edits", &body)
