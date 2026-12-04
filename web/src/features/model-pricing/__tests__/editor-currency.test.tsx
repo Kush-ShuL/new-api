@@ -708,6 +708,24 @@ it.each(['0', '0.0000007', '14'])(
   }
 )
 
+it('shows the custom image for site prices and keeps actual USD prices in dollars', async () => {
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CUSTOM',
+      customCurrencySymbol: '$',
+      customCurrencyIcon: '/coin.png',
+    },
+  })
+  renderEditor({ price: '2', billingMode: 'per-request' })
+  expect(screen.queryByRole('img', { name: '$' })).not.toBeInTheDocument()
+  await selectCurrency('Site currency ($)')
+  expect(screen.getAllByRole('img', { name: '$' }).length).toBeGreaterThan(1)
+  expect(screen.getByRole('textbox', { name: 'Fixed price' })).toHaveValue('2')
+  await selectCurrency('US dollar (USD)')
+  expect(screen.queryByRole('img', { name: '$' })).not.toBeInTheDocument()
+})
+
 it('uses the custom currency exchange rate instead of the CNY exchange rate', async () => {
   useSystemConfigStore.getState().setConfig({
     currency: {

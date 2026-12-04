@@ -20,6 +20,11 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CurrencyText } from '@/components/currency-display'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { getCurrencyLabel } from '@/lib/currency'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -93,10 +98,9 @@ export function ModelPriceCell(props: {
   const unconfiguredCaption = dynamic?.hasUnconfiguredProviders
     ? t('Not configured for some providers')
     : ''
-  let caption = t('{{currency}} / {{unit}} tokens', {
-    currency: currencyLabel,
-    unit: tokenUnitLabel,
-  })
+  let formatUnit = (currency: string) =>
+    t('{{currency}} / {{unit}} tokens', { currency, unit: tokenUnitLabel })
+  const notes: string[] = []
 
   if (dynamic) {
     if (dynamic.isSpecialExpression) {
@@ -160,15 +164,15 @@ export function ModelPriceCell(props: {
         </span>
       )
     }
-    if (dynamic.isTaskUsage || hasRequestPrice) caption = currencyLabel
-    if (dynamic.isTimePricing) caption += ` · ${t('Current period price')}`
+    if (dynamic.isTaskUsage || hasRequestPrice) formatUnit = (unit) => unit
+    if (dynamic.isTimePricing) notes.push(t('Current period price'))
     if (dynamic.isMixedBilling) {
-      caption += ` · ${t('Token or per-call pricing')}`
+      notes.push(t('Token or per-call pricing'))
     }
-    if (providerCaption) caption += ` · ${providerCaption}`
-    if (unconfiguredCaption) caption += ` · ${unconfiguredCaption}`
+    if (providerCaption) notes.push(providerCaption)
+    if (unconfiguredCaption) notes.push(unconfiguredCaption)
     if (dynamic.tierCount > 1) {
-      caption += ` · ${t('{{count}} tiers', { count: dynamic.tierCount })}`
+      notes.push(t('{{count}} tiers', { count: dynamic.tierCount }))
     }
   } else {
     if (isUnconfiguredTaskUsageModel(model)) {
@@ -229,9 +233,14 @@ export function ModelPriceCell(props: {
           ),
         },
       ]
-      caption = `${currencyLabel} / ${t('request')}`
+      formatUnit = (currency) => `${currency} / ${t('request')}`
     }
   }
+  const formatCaption = (unit: string) =>
+    [formatUnit(unit), ...notes].join(' · ')
+  const caption = (
+    <CurrencyText unit={currencyLabel}>{formatCaption}</CurrencyText>
+  )
   return (
     <span className='block w-full max-w-full min-w-0 space-y-1.5'>
       <span
@@ -252,17 +261,21 @@ export function ModelPriceCell(props: {
               className='min-w-0 truncate font-mono text-sm tabular-nums'
               title={metric.value}
             >
-              <CurrencyText>{metric.value}</CurrencyText>
+              {metric.value}
             </span>
           </span>
         ))}
       </span>
-      <span
-        className='text-muted-foreground block truncate text-xs font-normal'
-        title={caption}
-      >
-        <CurrencyText>{caption}</CurrencyText>
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span className='text-muted-foreground block truncate text-xs font-normal' />
+          }
+        >
+          {caption}
+        </TooltipTrigger>
+        <TooltipContent>{caption}</TooltipContent>
+      </Tooltip>
     </span>
   )
 }

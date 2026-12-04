@@ -20,6 +20,7 @@ import { Filter, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CurrencyText } from '@/components/currency-display'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -170,7 +171,7 @@ export function FlowNodeFilterControl(props: FlowNodeFilterControlProps) {
                             <span className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs'>
                               <span>{props.metricLabel}</span>
                               <span className='font-mono'>
-                                {metricValueLabel}
+                                <CurrencyText>{metricValueLabel}</CurrencyText>
                               </span>
                             </span>
                           </CommandItem>

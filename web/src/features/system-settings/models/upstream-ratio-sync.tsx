@@ -18,7 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckSquare, RefreshCcw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -38,6 +44,7 @@ import {
   isValidPricingCurrency,
 } from '@/features/model-pricing/currency'
 import { applyPriceSyncSelections } from '@/features/model-pricing/pricing'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { handleServerError } from '@/lib/handle-server-error'
 import {
   requireServerSuccess,
@@ -91,7 +98,7 @@ type SyncPreview = {
   conflicts: ConflictItem[]
   changes: ModelPricingChange[]
   resolutions: Record<string, PricingSyncValues>
-  exchangeRateSummary?: string
+  exchangeRateSummary?: ReactNode
 }
 
 export function UpstreamRatioSync() {
@@ -347,9 +354,11 @@ export function UpstreamRatioSync() {
         siteVal:
           isValidPricingCurrency(currency) &&
           (selected.billing_mode !== 'tiered_expr' ||
-            getSyncExpressionPricing(String(selected.billing_expr), t))
-            ? describeSyncPrice(selected, t, currency)
-            : undefined,
+            getSyncExpressionPricing(String(selected.billing_expr), t)) ? (
+            <PricingCurrencyText currency={currency} embedded>
+              {describeSyncPrice(selected, t, currency)}
+            </PricingCurrencyText>
+          ) : undefined,
       })
     }
     try {
@@ -367,12 +376,16 @@ export function UpstreamRatioSync() {
           pricingBaseline.options,
           after
         ),
-        exchangeRateSummary: isValidPricingCurrency(currency)
-          ? t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
-              rate: String(rate),
-              currency: currency.label,
-            })
-          : undefined,
+        exchangeRateSummary: isValidPricingCurrency(currency) ? (
+          <PricingCurrencyText currency={currency}>
+            {(unit) =>
+              t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
+                rate: String(rate),
+                currency: unit,
+              })
+            }
+          </PricingCurrencyText>
+        ) : undefined,
       })
       syncMutation.reset()
       setConflictDialogOpen(true)
@@ -396,12 +409,18 @@ export function UpstreamRatioSync() {
           onChange={(mode) => handleAdjustPrices(Object.keys(selections), mode)}
         />
         <span className='text-muted-foreground text-xs'>
-          {isValidPricingCurrency(currency)
-            ? t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
-                rate: String(rate),
-                currency: currency.label,
-              })
-            : t('A valid site exchange rate is required.')}
+          {isValidPricingCurrency(currency) ? (
+            <PricingCurrencyText currency={currency}>
+              {(unit) =>
+                t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
+                  rate: String(rate),
+                  currency: unit,
+                })
+              }
+            </PricingCurrencyText>
+          ) : (
+            t('A valid site exchange rate is required.')
+          )}
         </span>
       </div>
       <div className='min-h-0 flex-1'>

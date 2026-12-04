@@ -25,6 +25,7 @@ import {
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
 import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { cn } from '@/lib/utils'
 
 import {
@@ -45,7 +46,9 @@ export function PriceInput(props: {
   return (
     <InputGroup className='has-[[data-pricing-error]]:h-auto has-[[data-pricing-error]]:flex-wrap'>
       <InputGroupAddon>
-        {(props.currency ?? USD_PRICING_CURRENCY).symbol}
+        <PricingCurrencyText currency={props.currency}>
+          {(props.currency ?? USD_PRICING_CURRENCY).symbol}
+        </PricingCurrencyText>
       </InputGroupAddon>
       <PricingAmountInput
         grouped
@@ -60,7 +63,10 @@ export function PriceInput(props: {
         onChange={props.onChange}
       />
       <InputGroupAddon align='inline-end'>
-        {(props.currency ?? USD_PRICING_CURRENCY).symbol}/1M
+        <PricingCurrencyText currency={props.currency}>
+          {(props.currency ?? USD_PRICING_CURRENCY).symbol}
+        </PricingCurrencyText>
+        /1M
       </InputGroupAddon>
     </InputGroup>
   )
@@ -113,11 +119,15 @@ export function PriceLane(props: {
       />
       {!props.compact && (
         <p className='text-muted-foreground text-xs'>
-          {props.enabled
-            ? t('{{currency}} price per 1M tokens.', {
-                currency: (props.currency ?? USD_PRICING_CURRENCY).label,
-              })
-            : t('Disabled lanes are omitted on save.')}
+          {props.enabled ? (
+            <PricingCurrencyText currency={props.currency}>
+              {(currency) =>
+                t('{{currency}} price per 1M tokens.', { currency })
+              }
+            </PricingCurrencyText>
+          ) : (
+            t('Disabled lanes are omitted on save.')
+          )}
         </p>
       )}
     </SettingsControlGroup>

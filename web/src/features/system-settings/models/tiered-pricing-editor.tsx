@@ -54,6 +54,7 @@ import {
   USD_PRICING_CURRENCY,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { useBillingTime } from '@/features/pricing/hooks/use-billing-time'
 import {
   BILLING_EXTRA_VARS,
@@ -938,7 +939,9 @@ function CostEstimator({
           <div className='flex items-center gap-2'>
             <span className='font-medium'>
               {t('Estimated cost')}:{' '}
-              {formatPricingAmount(result.cost / 1_000_000, currency)}
+              <PricingCurrencyText currency={currency}>
+                {formatPricingAmount(result.cost / 1_000_000, currency)}
+              </PricingCurrencyText>
               {result.billingUnit === 'request' && `/${t('request')}`}
             </span>
             {result.matchedTier && (

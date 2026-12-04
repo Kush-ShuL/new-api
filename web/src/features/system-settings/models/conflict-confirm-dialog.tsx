@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -29,7 +30,7 @@ export type ConflictItem = {
   current: string
   newVal: string
   adjustment?: string
-  siteVal?: string
+  siteVal?: ReactNode
 }
 type ConflictConfirmDialogProps = {
   open: boolean
@@ -39,7 +40,7 @@ type ConflictConfirmDialogProps = {
   isLoading?: boolean
   error?: string
   onReload?: () => void
-  exchangeRateSummary?: string
+  exchangeRateSummary?: ReactNode
 }
 export function ConflictConfirmDialog(props: ConflictConfirmDialogProps) {
   const { t } = useTranslation()

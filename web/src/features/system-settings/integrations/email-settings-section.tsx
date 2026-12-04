@@ -21,6 +21,7 @@ import { useMemo } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
+import { CurrencyText } from '@/components/currency-display'
 import { PasswordInput } from '@/components/password-input'
 import {
   Form,
@@ -615,7 +616,8 @@ export function EmailSettingsSection({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        {t('Default reminder threshold')} ({getCurrencyLabel()})
+                        {t('Default reminder threshold')} (
+                        <CurrencyText>{getCurrencyLabel()}</CurrencyText>)
                       </FormLabel>
                       <FormControl>
                         <Input

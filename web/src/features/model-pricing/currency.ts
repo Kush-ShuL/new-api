@@ -23,6 +23,7 @@ export type PricingCurrency = {
   label: string
   symbol: string
   exchangeRate: number
+  custom?: true
 }
 
 export const USD_PRICING_CURRENCY: PricingCurrency = {
@@ -42,6 +43,7 @@ export function getSitePricingCurrency(
     return {
       label: symbol,
       symbol,
+      custom: true,
       exchangeRate: config.customCurrencyExchangeRate,
     }
   }

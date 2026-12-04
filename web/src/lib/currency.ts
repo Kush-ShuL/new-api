@@ -159,9 +159,9 @@ export function parseCurrencyDisplayType(
   return isCurrencyDisplayType(value) ? value : fallback
 }
 
-function getConfig(): CurrencyConfig {
-  const { config } = useSystemConfigStore.getState()
-  const currency = config?.currency ?? DEFAULT_CURRENCY_CONFIG
+function getConfig(
+  currency = useSystemConfigStore.getState().config.currency
+): CurrencyConfig {
   return {
     ...DEFAULT_CURRENCY_CONFIG,
     ...currency,
@@ -362,8 +362,8 @@ function formatCurrencyValue(
  * This is primarily for internal use. Most consumers should use the
  * higher-level formatting functions instead.
  */
-export function getCurrencyDisplay() {
-  const config = getConfig()
+export function getCurrencyDisplay(currency?: CurrencyConfig) {
+  const config = getConfig(currency)
   const meta = getDisplayMeta(config)
   return { config, meta }
 }

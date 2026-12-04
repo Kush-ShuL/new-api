@@ -54,6 +54,7 @@ import {
 
 import type { User } from '../../types'
 import { useUsersColumns } from '../users-columns'
+import { UsersMutateDrawer } from '../users-mutate-drawer'
 import { UsersProvider } from '../users-provider'
 import { UsersTable } from '../users-table'
 
@@ -216,7 +217,7 @@ it('preserves negative balances in details opened with the keyboard', async () =
   expect(within(detail).getByText('2')).toBeInTheDocument()
 })
 
-it('shows the custom symbol only in the column header', () => {
+it('falls back to the custom text symbol for displayed balance amounts and their header', () => {
   useSystemConfigStore.getState().setConfig({
     currency: {
       ...DEFAULT_CURRENCY_CONFIG,
@@ -234,7 +235,7 @@ it('shows the custom symbol only in the column header', () => {
     screen.getByRole('columnheader', { name: 'Available Balance (🐱)' })
   ).toBeInTheDocument()
   for (const cell of screen.getAllByRole('cell')) {
-    expect(cell).not.toHaveTextContent('🐱')
+    expect(cell).toHaveTextContent('🐱')
   }
   expect(
     within(screen.getAllByRole('cell')[0]).getByText('0.0038')
@@ -242,6 +243,50 @@ it('shows the custom symbol only in the column header', () => {
   expect(
     within(screen.getAllByRole('cell')[0]).getByText('0.0022')
   ).toBeInTheDocument()
+})
+
+it('shows the uploaded currency image in the edit drawer label and remaining balance preview', async () => {
+  const account: User = {
+    id: 2,
+    username: 'member',
+    display_name: 'Member',
+    role: 1,
+    status: 1,
+    quota: 1250000,
+    used_quota: 0,
+    request_count: 0,
+    group: 'default',
+  }
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CUSTOM',
+      customCurrencySymbol: '🍥',
+      customCurrencyIcon: '/coin.png',
+      customCurrencyExchangeRate: 1,
+    },
+  })
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+    data: {
+      success: true,
+      data: url === '/api/group/' ? ['default'] : account,
+    },
+  }))
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  render(
+    <QueryClientProvider client={client}>
+      <UsersProvider>
+        <UsersMutateDrawer open currentRow={account} onOpenChange={() => {}} />
+      </UsersProvider>
+    </QueryClientProvider>
+  )
+  await screen.findByDisplayValue('2.500000')
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getAllByRole('img', { name: '🍥' })).toHaveLength(2)
+  expect(dialog).not.toHaveTextContent('🍥')
 })
 
 function UsersPage() {

@@ -601,7 +601,9 @@ export function SubscriptionPlansCard({
                           className='text-muted-foreground flex items-center gap-2 text-xs'
                         >
                           <Check className='text-primary h-3 w-3 shrink-0' />
-                          <span>{label}</span>
+                          <span>
+                            <CurrencyText embedded>{label}</CurrencyText>
+                          </span>
                         </div>
                       ))}
                     </div>

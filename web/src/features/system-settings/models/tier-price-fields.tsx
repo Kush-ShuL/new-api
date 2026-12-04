@@ -37,6 +37,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { PricingCurrency } from '@/features/model-pricing/currency'
 import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { BILLING_EXTRA_VARS } from '@/features/pricing/lib/billing-expr'
 import type { VisualPrice } from '@/features/pricing/lib/billing-expression/visual'
 import {
@@ -107,7 +108,11 @@ function PriceField({
         aria-invalid={invalid || undefined}
         className='h-8 w-full'
       />
-      {hint && <p className='text-muted-foreground text-xs'>{hint}</p>}
+      {hint && (
+        <p className='text-muted-foreground text-xs'>
+          <PricingCurrencyText currency={currency}>{hint}</PricingCurrencyText>
+        </p>
+      )}
     </div>
   )
 }
@@ -235,7 +240,10 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
         <div className='flex items-center justify-between gap-3'>
           <Label className='text-sm font-semibold'>{t('Token prices')}</Label>
           <span className='bg-muted text-muted-foreground rounded-md px-2 py-1 text-xs'>
-            {props.currency.symbol}/{t('1M token')}
+            <PricingCurrencyText currency={props.currency}>
+              {props.currency.symbol}
+            </PricingCurrencyText>
+            /{t('1M token')}
           </span>
         </div>
 

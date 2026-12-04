@@ -81,6 +81,7 @@ import {
   type PricingConversionPreview,
 } from '@/features/model-pricing/pricing-conversion-dialog'
 import { PricingCurrencySelector } from '@/features/model-pricing/pricing-currency-selector'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { combineBillingExpr } from '@/features/pricing/lib/billing-expr'
 import { pluginExpressionsEqual } from '@/features/pricing/lib/plugin-pricing'
@@ -1060,9 +1061,13 @@ export const ModelPricingEditorPanel = forwardRef<
                       <p className='text-muted-foreground mb-3 text-xs'>
                         {embedded && (
                           <>
-                            {t('{{currency}} price per 1M tokens.', {
-                              currency: currency.label,
-                            })}{' '}
+                            <PricingCurrencyText currency={currency}>
+                              {(unit) =>
+                                t('{{currency}} price per 1M tokens.', {
+                                  currency: unit,
+                                })
+                              }
+                            </PricingCurrencyText>{' '}
                           </>
                         )}
                         {t(
@@ -1088,9 +1093,13 @@ export const ModelPricingEditorPanel = forwardRef<
                             id={`${promptPriceId}-description`}
                             className={embedded ? 'text-xs' : undefined}
                           >
-                            {t('{{currency}} price per 1M input tokens.', {
-                              currency: currency.label,
-                            })}
+                            <PricingCurrencyText currency={currency}>
+                              {(unit) =>
+                                t('{{currency}} price per 1M input tokens.', {
+                                  currency: unit,
+                                })
+                              }
+                            </PricingCurrencyText>
                           </FieldDescription>
                           <PriceInput
                             currency={currency}
@@ -1148,7 +1157,9 @@ export const ModelPricingEditorPanel = forwardRef<
                                 <FormLabel>{t('Fixed price')}</FormLabel>
                                 <InputGroup className='has-[[data-pricing-error]]:h-auto has-[[data-pricing-error]]:flex-wrap'>
                                   <InputGroupAddon>
-                                    {currency.symbol}
+                                    <PricingCurrencyText currency={currency}>
+                                      {currency.symbol}
+                                    </PricingCurrencyText>
                                   </InputGroupAddon>
                                   <FormControl>
                                     <PricingAmountInput
@@ -1165,10 +1176,14 @@ export const ModelPricingEditorPanel = forwardRef<
                                   </InputGroupAddon>
                                 </InputGroup>
                                 <FormDescription>
-                                  {t(
-                                    'Cost in {{currency}} per request, regardless of tokens used.',
-                                    { currency: currency.label }
-                                  )}
+                                  <PricingCurrencyText currency={currency}>
+                                    {(unit) =>
+                                      t(
+                                        'Cost in {{currency}} per request, regardless of tokens used.',
+                                        { currency: unit }
+                                      )
+                                    }
+                                  </PricingCurrencyText>
                                 </FormDescription>
                                 <FormMessage />
                               </Field>
@@ -1224,7 +1239,12 @@ export const ModelPricingEditorPanel = forwardRef<
                               : 'truncate'
                           )}
                         >
-                          {row.value}
+                          <PricingCurrencyText
+                            currency={currency}
+                            embedded={!row.multiline}
+                          >
+                            {row.value}
+                          </PricingCurrencyText>
                         </span>
                       </div>
                     ))}

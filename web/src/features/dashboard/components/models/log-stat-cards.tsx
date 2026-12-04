@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CurrencyText } from '@/components/currency-display'
+import { TruncatedCell } from '@/components/data-table/core/truncated-cell'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getUserQuotaDates } from '@/features/dashboard/api'
@@ -171,12 +172,22 @@ export function LogStatCards(props: LogStatCardsProps) {
           } else {
             valueContent = (
               <>
-                <div
+                <TruncatedCell
                   className='text-foreground mt-1 max-w-full truncate font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'
-                  title={it.fullValue}
+                  tooltipContent={
+                    it.key === 'quota' ? (
+                      <CurrencyText>{it.fullValue}</CurrencyText>
+                    ) : (
+                      it.fullValue
+                    )
+                  }
                 >
-                  <CurrencyText>{it.value}</CurrencyText>
-                </div>
+                  {it.key === 'quota' ? (
+                    <CurrencyText>{it.value}</CurrencyText>
+                  ) : (
+                    it.value
+                  )}
+                </TruncatedCell>
                 <div className='text-muted-foreground/60 mt-1 hidden text-xs md:block'>
                   {it.desc}
                 </div>

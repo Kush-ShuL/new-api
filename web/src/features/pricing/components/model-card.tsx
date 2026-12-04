@@ -180,7 +180,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                   )}
                   <span className='inline-flex w-max items-baseline gap-x-1 text-sm font-semibold whitespace-nowrap tabular-nums'>
                     <span>
-                      <CurrencyText>
+                      <CurrencyText embedded={!!entry.formattedRange}>
                         {entry.formattedRange ?? entry.formatted}
                       </CurrencyText>
                     </span>

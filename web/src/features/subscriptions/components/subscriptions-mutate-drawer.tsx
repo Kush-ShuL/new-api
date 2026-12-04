@@ -23,6 +23,7 @@ import { useForm, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { CurrencyText } from '@/components/currency-display'
 import {
   SideDrawerSection,
   sideDrawerContentClassName,
@@ -63,7 +64,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { getPaymentErrorTranslation } from '@/features/wallet/lib/payment'
-import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { useQuotaFieldUnit } from '@/hooks/use-quota-field-unit'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import {
@@ -98,9 +99,7 @@ export function SubscriptionsMutateDrawer({
   const { t } = useTranslation()
   const isEdit = !!currentRow?.plan?.id
   const { triggerRefresh } = useSubscriptions()
-  const { meta: currencyMeta } = getCurrencyDisplay()
-  const tokensOnly = currencyMeta.kind === 'tokens'
-  const currencyLabel = getCurrencyLabel()
+  const { tokensOnly, placeholder } = useQuotaFieldUnit()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [groupOptions, setGroupOptions] = useState<string[]>([])
   const [creatingPancakeProduct, setCreatingPancakeProduct] = useState(false)
@@ -367,7 +366,11 @@ export function SubscriptionsMutateDrawer({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        {t('Quota ({{currency}})', { currency: currencyLabel })}
+                        <CurrencyText>
+                          {(currency) =>
+                            t('Quota ({{currency}})', { currency })
+                          }
+                        </CurrencyText>
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -375,13 +378,7 @@ export function SubscriptionsMutateDrawer({
                           type='number'
                           min={0}
                           step={tokensOnly ? 1 : 0.01}
-                          placeholder={
-                            tokensOnly
-                              ? t('Enter quota in tokens')
-                              : t('Enter quota in {{currency}}', {
-                                  currency: currencyLabel,
-                                })
-                          }
+                          placeholder={placeholder}
                           onChange={(e) =>
                             field.onChange(
                               Number.parseFloat(e.target.value) || 0

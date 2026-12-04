@@ -26,6 +26,7 @@ import {
   CodeBlock,
   CodeBlockCopyButton,
 } from '@/components/ai-elements/code-block'
+import { CurrencyText } from '@/components/currency-display'
 import { Dialog } from '@/components/dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -37,7 +38,10 @@ import { createServerError } from '@/lib/server-error-message'
 
 import { getCodexUsage, updateChannelBalance } from '../../api'
 import { channelsQueryKeys } from '../../lib'
-import { formatChannelBalanceSummary } from '../../lib/channel-balance'
+import {
+  formatChannelBalanceSummary,
+  hasUpstreamBalanceCurrency,
+} from '../../lib/channel-balance'
 import { ChannelBalanceDetails } from '../channel-balance-details'
 import { useChannels } from '../channels-provider'
 import {
@@ -220,9 +224,15 @@ export function BalanceQueryDialog(props: BalanceQueryDialogProps) {
                 <span>{t('Current Balance')}</span>
               </div>
               <div className='text-2xl font-bold'>
-                {balance !== null
-                  ? formatBalance(balance)
-                  : formatBalance(currentRow.balance)}
+                <CurrencyText
+                  enabled={
+                    !hasUpstreamBalanceCurrency(currentRow.balance_detail)
+                  }
+                >
+                  {balance !== null
+                    ? formatBalance(balance)
+                    : formatBalance(currentRow.balance)}
+                </CurrencyText>
               </div>
               <ChannelBalanceDetails
                 result={currentRow.balance_detail}

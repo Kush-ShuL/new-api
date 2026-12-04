@@ -34,6 +34,7 @@ import {
   formatPricingAmount,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { BILLING_VARS } from '@/features/pricing/lib/billing-expr'
 import { formatBillingCondition } from '@/features/pricing/lib/billing-expression/condition-display'
 import {
@@ -273,8 +274,10 @@ function PricingRuleCard(
                       ? t('Price per image')
                       : t('Price per request')}
                     :{' '}
-                    {formatPricingAmount(tier.fixedPrice, props.currency) ||
-                      '—'}
+                    <PricingCurrencyText currency={props.currency}>
+                      {formatPricingAmount(tier.fixedPrice, props.currency) ||
+                        '—'}
+                    </PricingCurrencyText>
                     /{props.imageCount ? t('image') : t('request')}
                   </span>
                 ) : (
@@ -292,8 +295,10 @@ function PricingRuleCard(
                               : price.variable
                           )}
                           :{' '}
-                          {formatPricingAmount(price.value, props.currency) ||
-                            '—'}
+                          <PricingCurrencyText currency={props.currency}>
+                            {formatPricingAmount(price.value, props.currency) ||
+                              '—'}
+                          </PricingCurrencyText>
                         </span>
                       )
                     })}

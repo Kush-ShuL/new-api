@@ -168,3 +168,22 @@ test('uses the same image in column labels and translated monetary hints', () =>
   expect(view.container).toHaveTextContent('0.002')
   expect(view.container).not.toHaveTextContent('(Credits)')
 })
+
+test('replaces just the unit interpolation when the symbol is an ordinary letter', () => {
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CUSTOM',
+      customCurrencySymbol: 'a',
+      customCurrencyIcon: '/coin.png',
+    },
+  })
+  const view = render(
+    <CurrencyText>{(unit) => `Available (${unit})`}</CurrencyText>
+  )
+  expect(screen.getByRole('img', { name: 'a' })).toHaveAttribute(
+    'src',
+    '/coin.png'
+  )
+  expect(view.container).toHaveTextContent('Available ()')
+})

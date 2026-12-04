@@ -23,6 +23,7 @@ import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
 
+import { CurrencyText } from '@/components/currency-display'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Form,
@@ -154,12 +155,14 @@ export function QuotaSettingsSection({
                     />
                   </FormControl>
                   <FormDescription>
-                    {t(
-                      'Initial quota given to new users ({{formattedQuota}})',
-                      {
-                        formattedQuota: formatQuotaInputValue(field.value),
-                      }
-                    )}
+                    <CurrencyText embedded>
+                      {t(
+                        'Initial quota given to new users ({{formattedQuota}})',
+                        {
+                          formattedQuota: formatQuotaInputValue(field.value),
+                        }
+                      )}
+                    </CurrencyText>
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -241,12 +244,14 @@ export function QuotaSettingsSection({
                     />
                   </FormControl>
                   <FormDescription>
-                    {t(
-                      'Quota given to users who invite others ({{formattedQuota}})',
-                      {
-                        formattedQuota: formatQuotaInputValue(field.value),
-                      }
-                    )}
+                    <CurrencyText embedded>
+                      {t(
+                        'Quota given to users who invite others ({{formattedQuota}})',
+                        {
+                          formattedQuota: formatQuotaInputValue(field.value),
+                        }
+                      )}
+                    </CurrencyText>
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -270,9 +275,11 @@ export function QuotaSettingsSection({
                     />
                   </FormControl>
                   <FormDescription>
-                    {t('Quota given to invited users ({{formattedQuota}})', {
-                      formattedQuota: formatQuotaInputValue(field.value),
-                    })}
+                    <CurrencyText embedded>
+                      {t('Quota given to invited users ({{formattedQuota}})', {
+                        formattedQuota: formatQuotaInputValue(field.value),
+                      })}
+                    </CurrencyText>
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

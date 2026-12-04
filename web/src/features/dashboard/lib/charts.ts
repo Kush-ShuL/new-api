@@ -27,6 +27,7 @@ import type {
 import { getCurrencyDisplay } from '@/lib/currency'
 import { formatChartTime, type TimeGranularity } from '@/lib/time'
 import { CURRENCY_TOOLTIP } from '@/lib/vchart'
+import type { CurrencyConfig } from '@/stores/system-config-store'
 
 type TFunction = (key: string) => string
 type TooltipLineItem = {
@@ -51,8 +52,11 @@ export function getDashboardChartColors(domainLength: number): string[] {
   )
 }
 
-function renderQuotaCompat(rawQuota: number, digits = 4): string {
-  const { config, meta } = getCurrencyDisplay()
+function renderQuotaCompat(
+  rawQuota: number,
+  digits = 4,
+  { config, meta } = getCurrencyDisplay()
+): string {
   if (meta.kind === 'tokens') return rawQuota.toLocaleString()
   const usd = rawQuota / config.quotaPerUnit
   const rate = 'exchangeRate' in meta ? meta.exchangeRate : 1
@@ -717,13 +721,23 @@ export function processUserChartData(
   data: QuotaDataItem[],
   timeGranularity: TimeGranularity = 'day',
   t?: TFunction,
-  limit = 10
+  limit = 10,
+  currency?: CurrencyConfig
 ): ProcessedUserChartData {
   const tt: TFunction = t ?? ((x) => x)
-  const { config } = getCurrencyDisplay()
+  const display = getCurrencyDisplay(currency)
+  const { config } = display
   const quotaPerUnit = config.quotaPerUnit
-
-  const formatVal = (raw: number) => renderQuotaCompat(raw, 2)
+  const icon = display.meta.kind === 'custom' && config.customCurrencyIcon
+  const formatVal = (raw: number) => renderQuotaCompat(raw, 2, display)
+  const formatLabel = (raw: number) => {
+    const value = formatVal(raw)
+    if (!icon) return value
+    return [
+      { image: icon, width: 12, height: 12, margin: [0, 3, 0, 0] },
+      { text: value.slice(config.customCurrencySymbol.length) },
+    ]
+  }
 
   const emptyResult: ProcessedUserChartData = {
     spec_user_rank: {
@@ -827,6 +841,14 @@ export function processUserChartData(
     })
   })
 
+  const total = formatLabel(totalQuota)
+  const totalLabel =
+    typeof total === 'string'
+      ? { subtext: `${tt('Total:')} ${total}` }
+      : {
+          subtextType: 'rich',
+          subtext: [{ text: `${tt('Total:')} ` }, ...total],
+        }
   return {
     spec_user_rank: {
       type: 'bar',
@@ -838,7 +860,7 @@ export function processUserChartData(
       title: {
         visible: true,
         text: tt('User Consumption Ranking'),
-        subtext: `${tt('Total:')} ${formatVal(totalQuota)}`,
+        ...totalLabel,
       },
       legends: { visible: false },
       bar: {
@@ -847,7 +869,8 @@ export function processUserChartData(
       label: {
         visible: true,
         position: 'outside',
-        formatMethod: (value: number) => formatVal(value),
+        textType: icon ? 'rich' : 'text',
+        formatMethod: formatLabel,
         style: { fontSize: 11 },
       },
       axes: [
@@ -895,7 +918,7 @@ export function processUserChartData(
       title: {
         visible: true,
         text: tt('User Consumption Trend'),
-        subtext: `${tt('Total:')} ${formatVal(totalQuota)}`,
+        ...totalLabel,
       },
       legends: { visible: true, selectMode: 'single' },
       axes: [
@@ -904,7 +927,8 @@ export function processUserChartData(
           orient: 'left',
           type: 'linear',
           label: {
-            formatMethod: (value: number) => formatVal(value),
+            type: icon ? 'rich' : 'text',
+            formatMethod: formatLabel,
           },
         },
       ],

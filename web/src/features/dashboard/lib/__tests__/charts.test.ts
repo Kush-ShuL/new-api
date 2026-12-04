@@ -20,6 +20,7 @@ import { describe, expect, test } from 'vitest'
 
 import type { QuotaDataItem } from '@/features/dashboard/types'
 import type { TimeGranularity } from '@/lib/time'
+import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
 
 import { processChartData, processUserChartData } from '../charts'
 
@@ -104,6 +105,42 @@ function unorderedUsage(start: string, interval: number): QuotaDataItem[] {
     rows[3],
   ]
 }
+
+test('uses the site currency image on chart totals, data labels and axis ticks', () => {
+  const data = [
+    {
+      created_at: 100,
+      model_name: 'model-a',
+      username: 'alice',
+      quota: 500000,
+      count: 1,
+    },
+  ]
+  const currency = {
+    ...DEFAULT_CURRENCY_CONFIG,
+    quotaDisplayType: 'CUSTOM' as const,
+    customCurrencySymbol: 'Coins',
+  }
+  const charts = processUserChartData(data, 'day', undefined, 10, {
+    ...currency,
+    customCurrencyIcon: '/coin.png',
+  })
+  const amount = [
+    expect.objectContaining({ image: '/coin.png' }),
+    { text: '1.00' },
+  ]
+  expect(charts.spec_user_rank.label.formatMethod(500000)).toEqual(amount)
+  expect(charts.spec_user_trend.axes[1].label.formatMethod(500000)).toEqual(
+    amount
+  )
+  for (const chart of Object.values(charts)) {
+    expect(chart.title.subtext).toEqual([{ text: 'Total: ' }, ...amount])
+  }
+  expect(
+    processUserChartData(data, 'day', undefined, 10, currency).spec_user_rank
+      .title.subtext
+  ).toBe('Total: Coins1.00')
+})
 
 describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
   test('orders model buckets across New Year while aggregating repeated labels', () => {

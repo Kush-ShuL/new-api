@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CurrencyText } from '@/components/currency-display'
 import { StaticDataTable } from '@/components/data-table'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
@@ -70,7 +71,10 @@ import {
   getMultiKeyConfirmMessage,
   isDestructiveAction,
 } from '../../lib'
-import { formatChannelBalanceSummary } from '../../lib/channel-balance'
+import {
+  formatChannelBalanceSummary,
+  hasUpstreamBalanceCurrency,
+} from '../../lib/channel-balance'
 import type { KeyStatus, MultiKeyConfirmAction } from '../../types'
 import { ChannelBalanceDetails } from '../channel-balance-details'
 import { useChannels } from '../channels-provider'
@@ -464,11 +468,17 @@ export function MultiKeyManageDialog({
                               <div className='max-w-56 space-y-0.5 whitespace-normal'>
                                 <div className='font-medium'>
                                   {/* A key has no USD balance of its own. */}
-                                  {formatChannelBalanceSummary(
-                                    result,
-                                    Number.NaN,
-                                    { locale }
-                                  )}
+                                  <CurrencyText
+                                    enabled={
+                                      !hasUpstreamBalanceCurrency(result)
+                                    }
+                                  >
+                                    {formatChannelBalanceSummary(
+                                      result,
+                                      Number.NaN,
+                                      { locale }
+                                    )}
+                                  </CurrencyText>
                                 </div>
                                 <ChannelBalanceDetails
                                   result={result}

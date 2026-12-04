@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyButton } from '@/components/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import {
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
@@ -166,8 +167,10 @@ export function PricingConversionDialog(props: {
                     {t(row.label)}
                   </dt>
                   <dd className='font-mono text-sm tabular-nums'>
-                    {formatPricingAmount(row.value, props.currency)} /{' '}
-                    {unitLabel}
+                    <PricingCurrencyText currency={props.currency}>
+                      {formatPricingAmount(row.value, props.currency)}
+                    </PricingCurrencyText>{' '}
+                    / {unitLabel}
                   </dd>
                 </div>
               )

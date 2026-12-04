@@ -226,7 +226,7 @@ it('keeps small custom-currency amounts exact and shows full values in the detai
   ).toBeInTheDocument()
   const button = screen.getByRole('button')
   expect(button).toHaveTextContent('0.0038')
-  expect(button).not.toHaveTextContent('🐱')
+  expect(button).toHaveTextContent('🐱')
   await userEvent.click(button)
   const detail = await screen.findByRole('dialog')
   expect(within(detail).getByText('0.0022')).toBeInTheDocument()

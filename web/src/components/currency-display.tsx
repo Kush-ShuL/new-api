@@ -16,22 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 
+import { getCurrencyLabel } from '@/lib/currency'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-export function CurrencyIcon(props: { fallback?: boolean }): ReactNode {
+export function CurrencyIcon(): ReactNode {
   const currency = useSystemConfigStore((state) => state.config.currency)
   const [failedUrl, setFailedUrl] = useState('')
   const url = currency.customCurrencyIcon ?? ''
-  if (
-    currency.quotaDisplayType !== 'CUSTOM' ||
-    (!props.fallback && !currency.displayInCurrency)
-  ) {
+  if (currency.quotaDisplayType !== 'CUSTOM') {
     return null
   }
   if (!url || url === failedUrl) {
-    return props.fallback ? `${currency.customCurrencySymbol} ` : null
+    return <span>{currency.customCurrencySymbol} </span>
   }
   return (
     <img
@@ -45,67 +43,82 @@ export function CurrencyIcon(props: { fallback?: boolean }): ReactNode {
 
 // Keep numeric precision and plain-text formatting in the currency library.
 // Only replace a formatted custom-currency prefix at the point of rendering.
-export function CurrencyText(props: {
-  children: ReactNode
+export type CurrencyTextProps = {
+  children: ReactNode | ((unit: string) => string)
   label?: boolean
   embedded?: boolean
-}): ReactNode {
+  unit?: string
+  enabled?: boolean
+}
+
+function renderCurrencyParts(
+  text: string,
+  pattern: RegExp,
+  renderUnit: (value: string) => ReactNode
+) {
+  const parts: ReactNode[] = []
+  let offset = 0
+  for (const match of text.matchAll(pattern)) {
+    parts.push(
+      text.slice(offset, match.index),
+      <Fragment key={match.index}>{renderUnit(match[0])}</Fragment>
+    )
+    offset = match.index + match[0].length
+  }
+  parts.push(text.slice(offset))
+  return parts
+}
+
+export function CurrencyText(props: CurrencyTextProps): ReactNode {
   const currency = useSystemConfigStore((state) => state.config.currency)
   const symbol = currency.customCurrencySymbol
   const text = props.children
-  if (
-    props.embedded &&
+  const useImage =
+    props.enabled !== false &&
     currency.quotaDisplayType === 'CUSTOM' &&
-    currency.customCurrencyIcon &&
-    symbol &&
-    typeof text === 'string'
-  ) {
+    !!currency.customCurrencyIcon &&
+    !!symbol
+  if (typeof text === 'function') {
+    const unit = props.unit ?? getCurrencyLabel()
+    if (!useImage || unit !== symbol) return text(unit)
+    // Replace only the translated unit slot, even if the symbol occurs in another word.
+    return (
+      <span>
+        {renderCurrencyParts(text('\uFFFC'), /\uFFFC/g, () => (
+          <CurrencyIcon />
+        ))}
+      </span>
+    )
+  }
+  if (!useImage || typeof text !== 'string') return text
+  if (props.embedded) {
     const amounts = new RegExp(
       `${symbol.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-+]?\\d[\\d.,]*`,
       'g'
     )
-    const parts: ReactNode[] = []
-    let offset = 0
-    for (const match of text.matchAll(amounts)) {
-      parts.push(
-        text.slice(offset, match.index),
-        <CurrencyText key={match.index}>{match[0]}</CurrencyText>
-      )
-      offset = match.index + match[0].length
-    }
-    parts.push(text.slice(offset))
-    return parts
+    return renderCurrencyParts(text, amounts, (value) => (
+      <CurrencyText>{value}</CurrencyText>
+    ))
   }
-  if (
-    props.label &&
-    currency.quotaDisplayType === 'CUSTOM' &&
-    currency.customCurrencyIcon &&
-    symbol &&
-    typeof text === 'string' &&
-    text.endsWith(`(${symbol})`)
-  ) {
+  if (props.label && text.endsWith(`(${symbol})`)) {
     return (
       <span className='inline-flex items-baseline whitespace-nowrap'>
         {text.slice(0, -symbol.length - 1)}
-        <CurrencyIcon fallback />)
+        <CurrencyIcon />)
       </span>
     )
   }
   if (
-    currency.quotaDisplayType !== 'CUSTOM' ||
-    !currency.customCurrencyIcon ||
-    !symbol ||
-    typeof text !== 'string' ||
     !text.startsWith(symbol) ||
     (text !== symbol &&
       !/^\s*[-+]?\d/.test(text.slice(symbol.length)) &&
       !/^\s*\//.test(text.slice(symbol.length)))
   ) {
-    return props.children
+    return text
   }
   return (
     <span className='inline-flex max-w-full items-baseline align-baseline whitespace-nowrap'>
-      <CurrencyIcon fallback />
+      <CurrencyIcon />
       <span
         className='min-w-0 truncate'
         title={text.slice(symbol.length).trimStart()}

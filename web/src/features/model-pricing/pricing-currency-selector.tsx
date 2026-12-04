@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
 
 import { isValidPricingCurrency, type PricingCurrency } from './currency'
@@ -43,7 +44,13 @@ export function PricingCurrencySelector(props: {
   const setCurrency = usePricingPreferencesStore((state) => state.setCurrency)
   const available = isValidPricingCurrency(props.siteCurrency)
   const value = available && preference === 'site' ? 'site' : 'USD'
-  const items = [{ value: 'USD', label: t('US dollar (USD)') }]
+  const usdLabel = t('US dollar (USD)')
+  const items = [{ value: 'USD', label: usdLabel }]
+  const siteLabel = props.siteCurrency && (
+    <PricingCurrencyText currency={props.siteCurrency}>
+      {(currency) => t('Site currency ({{currency}})', { currency })}
+    </PricingCurrencyText>
+  )
   if (props.siteCurrency) {
     items.push({
       value: 'site',
@@ -78,10 +85,14 @@ export function PricingCurrencySelector(props: {
           </p>
           {available && props.siteCurrency && (
             <p className='mt-3 text-sm'>
-              {t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
-                rate: String(props.siteCurrency.exchangeRate),
-                currency: props.siteCurrency.label,
-              })}
+              <PricingCurrencyText currency={props.siteCurrency}>
+                {(currency) =>
+                  t('Current exchange rate: 1 USD = {{rate}} {{currency}}', {
+                    rate: String(props.siteCurrency?.exchangeRate),
+                    currency,
+                  })
+                }
+              </PricingCurrencyText>
             </p>
           )}
         </Dialog>
@@ -102,16 +113,18 @@ export function PricingCurrencySelector(props: {
             props.siteCurrency && !available ? `${id}-error` : undefined
           }
         >
-          <SelectValue />
+          <SelectValue>{value === 'site' ? siteLabel : usdLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
           {items.map((item) => (
             <SelectItem
               key={item.value}
               value={item.value}
+              label={item.label}
+              aria-label={item.label}
               disabled={item.value === 'site' && !available}
             >
-              {item.label}
+              {item.value === 'site' ? siteLabel : usdLabel}
             </SelectItem>
           ))}
         </SelectContent>

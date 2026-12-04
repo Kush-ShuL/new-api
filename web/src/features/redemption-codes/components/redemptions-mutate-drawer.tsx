@@ -22,6 +22,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { CurrencyText } from '@/components/currency-display'
 import { DateTimePicker } from '@/components/datetime-picker'
 import {
   SideDrawerSection,
@@ -50,11 +51,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import {
-  formatQuotaWithCurrency,
-  getCurrencyDisplay,
-  getCurrencyLabel,
-} from '@/lib/currency'
+import { useQuotaFieldUnit } from '@/hooks/use-quota-field-unit'
+import { formatQuotaWithCurrency } from '@/lib/currency'
 import {
   formatQuota,
   getEditableQuotaStep,
@@ -243,14 +241,8 @@ export function RedemptionsMutateDrawer({
     form.setValue('expired_time', newDate ?? null)
   }
 
-  const { meta: currencyMeta } = getCurrencyDisplay()
-  const currencyLabel = getCurrencyLabel()
-  const tokensOnly = currencyMeta.kind === 'tokens'
+  const { tokensOnly, placeholder: quotaPlaceholder } = useQuotaFieldUnit()
   const quotaStep = getEditableQuotaStep()
-  const quotaLabel = t('Quota ({{currency}})', { currency: currencyLabel })
-  const quotaPlaceholder = tokensOnly
-    ? t('Enter quota in tokens')
-    : t('Enter quota in {{currency}}', { currency: currencyLabel })
   let submitButtonLabel = t('Save changes')
   if (isLoadingRedemption) {
     submitButtonLabel = t('Loading...')
@@ -313,7 +305,13 @@ export function RedemptionsMutateDrawer({
                     name='quota_dollars'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{quotaLabel}</FormLabel>
+                        <FormLabel>
+                          <CurrencyText>
+                            {(currency) =>
+                              t('Quota ({{currency}})', { currency })
+                            }
+                          </CurrencyText>
+                        </FormLabel>
                         <FormControl>
                           <Input
                             {...field}
@@ -328,11 +326,17 @@ export function RedemptionsMutateDrawer({
                           />
                         </FormControl>
                         <FormDescription>
-                          {tokensOnly
-                            ? t('Enter the quota amount in tokens')
-                            : t('Enter the quota amount in {{currency}}', {
-                                currency: currencyLabel,
-                              })}
+                          {tokensOnly ? (
+                            t('Enter the quota amount in tokens')
+                          ) : (
+                            <CurrencyText>
+                              {(currency) =>
+                                t('Enter the quota amount in {{currency}}', {
+                                  currency,
+                                })
+                              }
+                            </CurrencyText>
+                          )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>

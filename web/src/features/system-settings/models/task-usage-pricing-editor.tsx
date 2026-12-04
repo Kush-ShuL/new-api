@@ -42,6 +42,7 @@ import {
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
 import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
+import { PricingCurrencyText } from '@/features/model-pricing/pricing-currency-text'
 import {
   combineBillingExpr,
   splitBillingExprAndRequestRules,
@@ -265,7 +266,11 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
               t
             ) || t('All requests')}
           </Badge>
-          <code className='font-mono text-xs break-words'>{formula}</code>
+          <code className='font-mono text-xs break-words'>
+            <PricingCurrencyText currency={props.currency} embedded>
+              {formula}
+            </PricingCurrencyText>
+          </code>
         </div>
       ) : (
         <p className='text-muted-foreground text-xs'>
@@ -472,10 +477,14 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
 
       <Alert>
         <AlertDescription className='text-xs'>
-          {t(
-            'Prices are in {{currency}}, with units shown below. Use USD when editing expressions directly.',
-            { currency: (props.currency ?? USD_PRICING_CURRENCY).label }
-          )}
+          <PricingCurrencyText currency={props.currency}>
+            {(unit) =>
+              t(
+                'Prices are in {{currency}}, with units shown below. Use USD when editing expressions directly.',
+                { currency: unit }
+              )
+            }
+          </PricingCurrencyText>
         </AlertDescription>
       </Alert>
 
@@ -553,10 +562,12 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
                                 className='font-mono'
                               />
                               <span className='text-muted-foreground shrink-0 text-xs'>
-                                {
-                                  (props.currency ?? USD_PRICING_CURRENCY)
-                                    .symbol
-                                }
+                                <PricingCurrencyText currency={props.currency}>
+                                  {
+                                    (props.currency ?? USD_PRICING_CURRENCY)
+                                      .symbol
+                                  }
+                                </PricingCurrencyText>
                                 /
                                 {taskUsageUnitLabel(
                                   definition,
@@ -599,8 +610,10 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
                             className='font-mono'
                           />
                           <span className='text-muted-foreground shrink-0 text-xs'>
-                            {(props.currency ?? USD_PRICING_CURRENCY).symbol}/
-                            {t('request')}
+                            <PricingCurrencyText currency={props.currency}>
+                              {(props.currency ?? USD_PRICING_CURRENCY).symbol}
+                            </PricingCurrencyText>
+                            /{t('request')}
                           </span>
                         </div>
                       </Field>

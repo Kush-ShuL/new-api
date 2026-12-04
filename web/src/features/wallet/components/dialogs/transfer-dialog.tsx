@@ -140,7 +140,8 @@ export function TransferDialog({
             className='font-mono text-lg'
           />
           <p className='text-muted-foreground text-xs'>
-            {t('Minimum:')} {formatQuota(minimumQuota)}
+            {t('Minimum:')}{' '}
+            <CurrencyText>{formatQuota(minimumQuota)}</CurrencyText>
           </p>
         </div>
       </div>

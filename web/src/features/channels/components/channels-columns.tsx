@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CurrencyText } from '@/components/currency-display'
 import { BadgeListCell } from '@/components/data-table'
 import { GroupBadge } from '@/components/group-badge'
 import { ProviderBadge } from '@/components/provider-badge'
@@ -59,6 +60,7 @@ import {
   translateServerText,
 } from '@/lib/server-error-message'
 import { truncateText } from '@/lib/utils'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { getCodexUsage, updateChannelBalance } from '../api'
 import {
@@ -91,6 +93,7 @@ import {
 } from '../lib'
 import {
   formatChannelBalanceSummary,
+  hasUpstreamBalanceCurrency,
   getChannelBalanceUsedPercent,
 } from '../lib/channel-balance'
 import { parseUpstreamUpdateMeta } from '../lib/upstream-update-utils'
@@ -358,10 +361,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
   const balanceQueryable = useChannelBalanceQueryable(channel)
   const detail = channel.balance_detail
   const usedPercent = getChannelBalanceUsedPercent(detail?.windows)
-  const ownCurrency =
-    detail?.amount != null &&
-    Boolean(detail.currency?.trim()) &&
-    detail.currency?.trim().toUpperCase() !== 'USD'
+  const ownCurrency = hasUpstreamBalanceCurrency(detail)
   const [isUpdating, setIsUpdating] = useState(false)
   const [rawBalanceResponse, setRawBalanceResponse] = useState<string | null>(
     null
@@ -369,6 +369,8 @@ export function BalanceCell({ channel }: { channel: Channel }) {
   const [codexUsageOpen, setCodexUsageOpen] = useState(false)
   const [codexUsageResponse, setCodexUsageResponse] =
     useState<CodexUsageDialogData | null>(null)
+  const currency = useSystemConfigStore((state) => state.config.currency)
+  const showSymbol = layout !== 'card' || currency.quotaDisplayType === 'CUSTOM'
   const currencyLabel = getCurrencyLabel()
   const tokenSuffix = currencyLabel === 'Tokens' ? ' Tokens' : ''
   const withSuffix = (value: string) =>
@@ -379,7 +381,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
     digitsLarge: 2,
     digitsSmall: 4,
     abbreviate: false,
-    showSymbol: layout !== 'card',
+    showSymbol,
   } as const
   // Precise values are kept for the tooltip; long values are shown compactly inline.
   const usedFull = withSuffix(
@@ -387,7 +389,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
       digitsLarge: 2,
       digitsSmall: 4,
       abbreviate: true,
-      showSymbol: layout !== 'card',
+      showSymbol,
     })
   )
   const usedDisplay =
@@ -396,7 +398,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
           formatQuotaWithCurrency(usedQuota, {
             compact: true,
             locale,
-            showSymbol: layout !== 'card',
+            showSymbol,
           })
         )
       : usedFull
@@ -409,7 +411,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
           formatCurrencyFromUSD(balance, {
             compact: true,
             locale,
-            showSymbol: layout !== 'card',
+            showSymbol,
           })
         )
       : remainingFull
@@ -448,21 +450,28 @@ export function BalanceCell({ channel }: { channel: Channel }) {
           <TooltipTrigger
             render={
               <StatusBadge
-                label={
-                  sensitiveVisible
-                    ? `${t('Used:')} ${usedDisplay}`
-                    : maskedUsedLabel
-                }
                 variant='neutral'
                 size='sm'
                 copyable={false}
                 showDot={false}
                 className='-ml-1.5 cursor-help'
-              />
+              >
+                <span className='min-w-0 truncate leading-normal'>
+                  <CurrencyText embedded>
+                    {sensitiveVisible
+                      ? `${t('Used:')} ${usedDisplay}`
+                      : maskedUsedLabel}
+                  </CurrencyText>
+                </span>
+              </StatusBadge>
             }
           />
           <TooltipContent>
-            <p>{sensitiveVisible ? usedLabel : maskedUsedLabel}</p>
+            <p>
+              <CurrencyText embedded>
+                {sensitiveVisible ? usedLabel : maskedUsedLabel}
+              </CurrencyText>
+            </p>
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -506,14 +515,26 @@ export function BalanceCell({ channel }: { channel: Channel }) {
     try {
       const response = await updateChannelBalance(channel.id)
       if (response.success && response.balance !== undefined) {
+        const message = t('Balance updated: {{balance}}', {
+          balance: formatChannelBalanceSummary(
+            response.balance_detail,
+            response.balance,
+            {
+              digitsLarge: 2,
+              digitsSmall: 4,
+              abbreviate: false,
+              locale,
+            }
+          ),
+        })
         toast.success(
-          t('Balance updated: {{balance}}', {
-            balance: formatChannelBalanceSummary(
-              response.balance_detail,
-              response.balance,
-              { digitsLarge: 2, digitsSmall: 4, abbreviate: false, locale }
-            ),
-          })
+          currency.quotaDisplayType === 'CUSTOM' &&
+            currency.customCurrencyIcon &&
+            !hasUpstreamBalanceCurrency(response.balance_detail) ? (
+            <CurrencyText embedded>{message}</CurrencyText>
+          ) : (
+            message
+          )
         )
         void queryClient.invalidateQueries({
           queryKey: channelsQueryKeys.lists(),
@@ -561,7 +582,6 @@ export function BalanceCell({ channel }: { channel: Channel }) {
   const balanceClickable = !isInferenceChannel && balanceQueryable
   const remainingBadge = (
     <StatusBadge
-      label={remainingBadgeLabel}
       variant={remainingBadgeVariant}
       icon={sensitiveVisible && detail?.error ? AlertTriangle : undefined}
       size='sm'
@@ -569,7 +589,13 @@ export function BalanceCell({ channel }: { channel: Channel }) {
       showDot={false}
       className={balanceClickable ? 'cursor-pointer' : 'cursor-help'}
       onClick={balanceClickable ? handleClickUpdate : undefined}
-    />
+    >
+      <span className='min-w-0 truncate leading-normal'>
+        <CurrencyText enabled={!ownCurrency}>
+          {remainingBadgeLabel}
+        </CurrencyText>
+      </span>
+    </StatusBadge>
   )
   const balanceQueryHint = balanceClickable && channel.type !== 57
 
@@ -580,17 +606,26 @@ export function BalanceCell({ channel }: { channel: Channel }) {
           <TooltipTrigger
             render={
               <StatusBadge
-                label={sensitiveVisible ? usedDisplay : SENSITIVE_MASK}
                 variant='neutral'
                 size='sm'
                 copyable={false}
                 showDot={false}
                 className='cursor-help'
-              />
+              >
+                <span className='min-w-0 truncate leading-normal'>
+                  <CurrencyText>
+                    {sensitiveVisible ? usedDisplay : SENSITIVE_MASK}
+                  </CurrencyText>
+                </span>
+              </StatusBadge>
             }
           />
           <TooltipContent>
-            <p>{sensitiveVisible ? usedLabel : maskedUsedLabel}</p>
+            <p>
+              <CurrencyText embedded>
+                {sensitiveVisible ? usedLabel : maskedUsedLabel}
+              </CurrencyText>
+            </p>
           </TooltipContent>
         </Tooltip>
         <Tooltip>
@@ -612,7 +647,11 @@ export function BalanceCell({ channel }: { channel: Channel }) {
             }
           />
           <TooltipContent className='flex-col items-start'>
-            <p>{remainingTooltipLabel}</p>
+            <p>
+              <CurrencyText embedded enabled={!ownCurrency}>
+                {remainingTooltipLabel}
+              </CurrencyText>
+            </p>
             {sensitiveVisible && balanceQueryHint && (
               <ChannelBalanceDetails
                 result={detail}

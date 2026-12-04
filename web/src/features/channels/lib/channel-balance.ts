@@ -27,6 +27,13 @@ import { formatNumber } from '@/lib/format'
 
 import type { ChannelBalanceResult, ChannelBalanceWindow } from '../types'
 
+export function hasUpstreamBalanceCurrency(
+  result: ChannelBalanceResult | null | undefined
+): boolean {
+  const code = result?.currency?.trim().toUpperCase()
+  return result?.amount != null && Boolean(code && code !== 'USD')
+}
+
 /**
  * A balance amount in the currency the upstream reports it in. A USD amount
  * follows the site's display currency, as the balance column always has; any
