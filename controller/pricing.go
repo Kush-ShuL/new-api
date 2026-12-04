@@ -21,7 +21,7 @@ func filterModelSquarePricing(pricing []model.Pricing, usableGroup map[string]st
 
 	filtered := make([]model.Pricing, 0, len(pricing))
 	for _, item := range pricing {
-		if !item.HasExplicitCard {
+		if !item.HasCatalogRule {
 			continue
 		}
 		if common.StringsContains(item.EnableGroup, "all") {

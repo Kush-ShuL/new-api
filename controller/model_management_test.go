@@ -638,7 +638,7 @@ export function parseTaskResult() { return {}; }
 					{ModelName: "-ending", NameRule: model.NameRuleSuffix, Status: 1},
 					{ModelName: "square-prefix-", NameRule: model.NameRulePrefix, Status: 0},
 					{ModelName: "square-contains", NameRule: model.NameRuleContains, Status: 0},
-					{ModelName: "square-partial-on", Status: 1},
+					{ModelName: "square-token", NameRule: model.NameRuleContains, Status: 1},
 				}
 				ids := make([]int, 0, len(records))
 				for i := range records {
@@ -646,7 +646,7 @@ export function parseTaskResult() { return {}; }
 					ids = append(ids, records[i].Id)
 				}
 				active := model.Channel{Name: "Square active", Type: 1, Key: "fixture", Group: "default", Status: common.ChannelStatusEnabled,
-					Models: "square-visible,square-hidden,square-bare,square-partial-on,square-partial-route,square-partial-hidden,square-hidden-child,square-hidden-override,square-prefix-ending,square-contains-ending"}
+					Models: "square-visible,square-hidden,square-bare,square-partial-on,square-partial-hidden,square-hidden-child,square-hidden-override,square-prefix-ending,square-contains-ending,vendor/square-token-v2"}
 				inactive := model.Channel{Name: "Square inactive", Type: 1, Key: "fixture", Group: "default", Status: common.ChannelStatusManuallyDisabled,
 					Models: "square-disabled,square-partial-off,square-off-child"}
 				for _, channel := range []*model.Channel{&active, &inactive} {
@@ -680,6 +680,9 @@ export function parseTaskResult() { return {}; }
 					catalog[row.ModelName] = true
 				}
 				assert.Contains(t, model.GetGroupEnabledModels("default"), "square-bare")
+				var created int64
+				require.NoError(t, db.Model(&model.Model{}).Where("model_name IN ?", []string{"square-bare", "square-partial-on", "square-contains-ending", "vendor/square-token-v2"}).Count(&created).Error)
+				assert.Zero(t, created, "reading the catalog must not create model records")
 				expected := map[string]model.ModelSquareState{
 					"square-visible":         model.ModelSquareVisible,
 					"square-hidden":          model.ModelSquareHidden,
@@ -690,7 +693,6 @@ export function parseTaskResult() { return {}; }
 					"square-partial-":        model.ModelSquarePartial,
 					"square-partial-hidden":  model.ModelSquareHidden,
 					"square-partial-on":      model.ModelSquareVisible,
-					"square-partial-route":   model.ModelSquareUnavailable,
 					"square-partial-off":     model.ModelSquareUnavailable,
 					"square-hidden-":         model.ModelSquarePartial,
 					"square-hidden-child":    model.ModelSquareHidden,
@@ -700,8 +702,10 @@ export function parseTaskResult() { return {}; }
 					"square-empty":           model.ModelSquareUnavailable,
 					"square-empty-hidden":    model.ModelSquareHidden,
 					"square-prefix-ending":   model.ModelSquareHidden,
-					"square-contains-ending": model.ModelSquareUnavailable,
-					"square-contains":        model.ModelSquareUnavailable,
+					"square-contains-ending": model.ModelSquareVisible,
+					"square-contains":        model.ModelSquareVisible,
+					"square-token":           model.ModelSquareVisible,
+					"vendor/square-token-v2": model.ModelSquareVisible,
 					"square-prefix-":         model.ModelSquareHidden,
 				}
 				for name, state := range expected {
@@ -756,8 +760,8 @@ export function parseTaskResult() { return {}; }
 						query   string
 						names   []string
 					}{
-						{"list", GetAllModelsMeta, "?include_channel_models=true&square_state=visible", []string{"square-visible", "square-partial-on", "square-hidden-override"}},
-						{"metadata_only", SearchModelsMeta, "?keyword=square-&square_state=visible", []string{"square-visible", "square-partial-on", "square-hidden-override"}},
+						{"list", GetAllModelsMeta, "?include_channel_models=true&square_state=visible", []string{"square-visible", "square-partial-on", "square-hidden-override", "square-contains-ending", "square-contains", "square-token", "vendor/square-token-v2"}},
+						{"metadata_only", SearchModelsMeta, "?keyword=square-&square_state=visible", []string{"square-visible", "square-hidden-override", "square-contains", "square-token"}},
 						{"keyword", SearchModelsMeta, "?include_channel_models=true&keyword=square-partial&square_state=hidden", []string{"square-partial-hidden"}},
 						{"policy", SearchModelsMeta, "?include_channel_models=true&keyword=square-&square_state=partial&status=disabled", []string{"square-hidden-"}},
 						{"vendor_and_sync", SearchModelsMeta, "?include_channel_models=true&keyword=square-&square_state=partial&vendor=0&sync_official=no", []string{"square-hidden-", "square-partial-"}},
@@ -788,7 +792,7 @@ export function parseTaskResult() { return {}; }
 					var oversizedPage filteredResponse
 					modelManagementRequest(t, SearchModelsMeta, "GET", "/api/models/search?square_state=visible&keyword=square-&p="+strconv.Itoa(int(^uint(0)>>1)), nil, &oversizedPage)
 					require.True(t, oversizedPage.Success)
-					assert.Equal(t, 3, oversizedPage.Data.Total)
+					assert.Equal(t, 4, oversizedPage.Data.Total)
 					assert.Empty(t, oversizedPage.Data.Items)
 				})
 				var detail struct {
