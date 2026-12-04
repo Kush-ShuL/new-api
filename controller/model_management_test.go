@@ -638,6 +638,7 @@ export function parseTaskResult() { return {}; }
 					{ModelName: "-ending", NameRule: model.NameRuleSuffix, Status: 1},
 					{ModelName: "square-prefix-", NameRule: model.NameRulePrefix, Status: 0},
 					{ModelName: "square-contains", NameRule: model.NameRuleContains, Status: 0},
+					{ModelName: "square-partial-on", Status: 1},
 				}
 				ids := make([]int, 0, len(records))
 				for i := range records {
@@ -645,7 +646,7 @@ export function parseTaskResult() { return {}; }
 					ids = append(ids, records[i].Id)
 				}
 				active := model.Channel{Name: "Square active", Type: 1, Key: "fixture", Group: "default", Status: common.ChannelStatusEnabled,
-					Models: "square-visible,square-hidden,square-bare,square-partial-on,square-partial-hidden,square-hidden-child,square-hidden-override,square-prefix-ending,square-contains-ending"}
+					Models: "square-visible,square-hidden,square-bare,square-partial-on,square-partial-route,square-partial-hidden,square-hidden-child,square-hidden-override,square-prefix-ending,square-contains-ending"}
 				inactive := model.Channel{Name: "Square inactive", Type: 1, Key: "fixture", Group: "default", Status: common.ChannelStatusManuallyDisabled,
 					Models: "square-disabled,square-partial-off,square-off-child"}
 				for _, channel := range []*model.Channel{&active, &inactive} {
@@ -669,19 +670,27 @@ export function parseTaskResult() { return {}; }
 				}
 				catalog := make(map[string]bool)
 				model.RefreshPricing()
-				for _, row := range model.GetPricing() {
+				var public struct {
+					Success bool
+					Data    []model.Pricing
+				}
+				modelManagementRequest(t, GetPricing, "GET", "/api/pricing", nil, &public)
+				require.True(t, public.Success)
+				for _, row := range public.Data {
 					catalog[row.ModelName] = true
 				}
+				assert.Contains(t, model.GetGroupEnabledModels("default"), "square-bare")
 				expected := map[string]model.ModelSquareState{
 					"square-visible":         model.ModelSquareVisible,
 					"square-hidden":          model.ModelSquareHidden,
 					"square-catalog":         model.ModelSquareUnavailable,
 					"square-hidden-catalog":  model.ModelSquareHidden,
-					"square-bare":            model.ModelSquareVisible,
+					"square-bare":            model.ModelSquareUnavailable,
 					"square-disabled":        model.ModelSquareUnavailable,
 					"square-partial-":        model.ModelSquarePartial,
 					"square-partial-hidden":  model.ModelSquareHidden,
 					"square-partial-on":      model.ModelSquareVisible,
+					"square-partial-route":   model.ModelSquareUnavailable,
 					"square-partial-off":     model.ModelSquareUnavailable,
 					"square-hidden-":         model.ModelSquarePartial,
 					"square-hidden-child":    model.ModelSquareHidden,
@@ -691,8 +700,8 @@ export function parseTaskResult() { return {}; }
 					"square-empty":           model.ModelSquareUnavailable,
 					"square-empty-hidden":    model.ModelSquareHidden,
 					"square-prefix-ending":   model.ModelSquareHidden,
-					"square-contains-ending": model.ModelSquareVisible,
-					"square-contains":        model.ModelSquareVisible,
+					"square-contains-ending": model.ModelSquareUnavailable,
+					"square-contains":        model.ModelSquareUnavailable,
 					"square-prefix-":         model.ModelSquareHidden,
 				}
 				for name, state := range expected {
@@ -747,8 +756,8 @@ export function parseTaskResult() { return {}; }
 						query   string
 						names   []string
 					}{
-						{"list", GetAllModelsMeta, "?include_channel_models=true&square_state=visible", []string{"square-visible", "square-bare", "square-partial-on", "square-hidden-override", "square-contains-ending", "square-contains"}},
-						{"metadata_only", SearchModelsMeta, "?keyword=square-&square_state=visible", []string{"square-visible", "square-hidden-override", "square-contains"}},
+						{"list", GetAllModelsMeta, "?include_channel_models=true&square_state=visible", []string{"square-visible", "square-partial-on", "square-hidden-override"}},
+						{"metadata_only", SearchModelsMeta, "?keyword=square-&square_state=visible", []string{"square-visible", "square-partial-on", "square-hidden-override"}},
 						{"keyword", SearchModelsMeta, "?include_channel_models=true&keyword=square-partial&square_state=hidden", []string{"square-partial-hidden"}},
 						{"policy", SearchModelsMeta, "?include_channel_models=true&keyword=square-&square_state=partial&status=disabled", []string{"square-hidden-"}},
 						{"vendor_and_sync", SearchModelsMeta, "?include_channel_models=true&keyword=square-&square_state=partial&vendor=0&sync_official=no", []string{"square-hidden-", "square-partial-"}},
@@ -883,11 +892,13 @@ export function parseTaskResult() { return {}; }
 				modelManagementRequest(t, SearchModelsMeta, "GET", "/api/models/search?include_channel_models=true&keyword=listing-new", nil, &after)
 				require.Len(t, after.Data.Items, 1)
 				assert.Equal(t, created.Id, after.Data.Items[0].Id)
+				assert.Equal(t, model.ModelSquareVisible, after.Data.Items[0].SquareState)
 				require.NoError(t, created.Delete())
 				after = listingResponse{}
 				modelManagementRequest(t, SearchModelsMeta, "GET", "/api/models/search?include_channel_models=true&keyword=listing-new", nil, &after)
 				require.Len(t, after.Data.Items, 1)
 				assert.False(t, after.Data.Items[0].HasMetadata)
+				assert.Equal(t, model.ModelSquareUnavailable, after.Data.Items[0].SquareState)
 				require.NoError(t, db.Callback().Query().Before("gorm:query").Register("fail_listing_channels", func(tx *gorm.DB) {
 					if tx.Statement.Table == "channels" {
 						tx.AddError(errors.New("channel lookup failed"))

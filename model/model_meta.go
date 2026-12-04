@@ -64,6 +64,11 @@ type Model struct {
 	SquareState            ModelSquareState `json:"square_state" gorm:"-"`
 }
 
+// Channel fallbacks and metadata rules do not publish individual model cards.
+func (mi *Model) hasExplicitCard() bool {
+	return mi != nil && mi.Id > 0 && mi.NameRule == NameRuleExact
+}
+
 // MatchesName applies a metadata rule to a concrete channel model name.
 func (mi *Model) MatchesName(name string) bool {
 	switch mi.NameRule {
@@ -133,7 +138,7 @@ func FillModelSquareStates(rows []*Model, configured map[string][]int, connectio
 		state := ModelSquareUnavailable
 		if policy := resolved[name]; policy != nil && policy.Status != 1 {
 			state = ModelSquareHidden
-		} else if available[name] {
+		} else if policy.hasExplicitCard() && available[name] {
 			state = ModelSquareVisible
 		}
 		states[name] = state
