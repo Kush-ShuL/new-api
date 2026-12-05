@@ -146,7 +146,9 @@ export function Home() {
         data-home-glass={glass || undefined}
       >
         <Suspense fallback={null}>
-          {style === 'ribbon' || style === 'geometry' ? (
+          {style === 'ribbon' ||
+          style === 'geometry' ||
+          style === 'refraction' ? (
             <ArtHome style={style} isAuthenticated={isAuthenticated} />
           ) : (
             <>

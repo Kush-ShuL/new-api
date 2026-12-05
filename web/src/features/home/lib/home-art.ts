@@ -50,23 +50,33 @@ export function mountHomeArt(
   let previous: ArtPoint | null = null
   let pressed = false
   let frame = 0
+  let idleFrame = 0
   let lastTime = 0
 
   function schedule() {
+    window.clearTimeout(idleFrame)
     if (!frame && !document.hidden && !events.signal.aborted) {
       frame = requestAnimationFrame(paint)
     }
   }
-  const scene =
+  const artwork =
     style === 'ribbon'
       ? createRibbonArt(ctx)
       : createGeometryArt(ctx, schedule, events.signal)
+  if (!artwork) return
+  const scene = artwork
   function paint(now: number) {
     frame = 0
     const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.045) : 1 / 60
     lastTime = now
-    if (scene.draw(dt) && !reduced.matches) schedule()
-    else lastTime = 0
+    if (scene.draw(dt) && !reduced.matches) {
+      schedule()
+    } else {
+      lastTime = 0
+      if (style === 'geometry' && !reduced.matches) {
+        idleFrame = window.setTimeout(schedule, 120)
+      }
+    }
   }
   function resize() {
     const width = canvas.clientWidth
@@ -145,6 +155,7 @@ export function mountHomeArt(
   document.addEventListener('visibilitychange', reset, options)
   return () => {
     cancelAnimationFrame(frame)
+    window.clearTimeout(idleFrame)
     observer.disconnect()
     events.abort()
   }

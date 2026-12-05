@@ -27,7 +27,12 @@ export function createGeometryArt(
   ctx: CanvasRenderingContext2D,
   schedule: () => void,
   signal: AbortSignal
-): ArtScene {
+): ArtScene | undefined {
+  // Keep the original pigment and its pointer deformation independent of the live color grade.
+  const pigmentCanvas = document.createElement('canvas')
+  const context = pigmentCanvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return
+  const paint = context
   let view: ArtView
   let repaint = true
   let surface: PigmentSurface | undefined
@@ -54,16 +59,18 @@ export function createGeometryArt(
   ) {
     if (!image.complete || !image.naturalWidth) return
     const height = (width * image.naturalHeight) / image.naturalWidth
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(angle)
-    ctx.drawImage(image, -width / 2, -height / 2, width, height)
-    ctx.restore()
+    paint.save()
+    paint.translate(x, y)
+    paint.rotate(angle)
+    paint.drawImage(image, -width / 2, -height / 2, width, height)
+    paint.restore()
   }
 
   return {
     resize(next) {
       view = next
+      pigmentCanvas.width = ctx.canvas.width
+      pigmentCanvas.height = ctx.canvas.height
       repaint = true
       surface = undefined
     },
@@ -74,8 +81,8 @@ export function createGeometryArt(
       const dy = (to.y - from.y) * scale
       if (!dx && !dy && gesture !== 'press') return false
       surface ??= new PigmentSurface(
-        ctx,
-        ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height),
+        paint,
+        paint.getImageData(0, 0, pigmentCanvas.width, pigmentCanvas.height),
         view.density
       )
       if (gesture === 'press') {
@@ -105,8 +112,8 @@ export function createGeometryArt(
       if (repaint) {
         const { width, height, portrait } = view
         const scale = view.unit * view.density
-        ctx.setTransform(scale, 0, 0, scale, 0, 0)
-        ctx.clearRect(0, 0, width + 1, height + 1)
+        paint.setTransform(scale, 0, 0, scale, 0, 0)
+        paint.clearRect(0, 0, width + 1, height + 1)
         pigment(
           images[0],
           width - (portrait ? 40 : 204),
@@ -138,7 +145,39 @@ export function createGeometryArt(
         surface = undefined
         repaint = false
       }
-      return surface?.draw(dt) ?? false
+      const moving = surface?.draw(dt) ?? false
+      const now = new Date()
+      const hours = now.getHours() + now.getMinutes() / 60
+      const daylight = (1 + Math.cos(((hours - 13) * Math.PI) / 12)) / 2
+      const phase = ((now.getTime() % 48_000) / 48_000) * 2 * Math.PI
+      const wave = Math.sin(phase)
+      const cross = Math.cos(phase)
+      const { width, height } = pigmentCanvas
+      const wash = ctx.createLinearGradient(
+        width * (0.15 + 0.24 * wave),
+        height * (0.12 + 0.18 * cross),
+        width * (0.88 + 0.1 * cross),
+        height * (0.88 - 0.18 * wave)
+      )
+      wash.addColorStop(
+        0,
+        `hsl(${8 + 28 * daylight + 19 * wave} 85% 63% / 48%)`
+      )
+      wash.addColorStop(
+        0.48 + 0.14 * cross,
+        `hsl(${37 + 14 * wave} 76% 73% / 14%)`
+      )
+      wash.addColorStop(
+        1,
+        `hsl(${208 - 38 * daylight + 28 * cross} 78% 55% / 52%)`
+      )
+      ctx.globalCompositeOperation = 'copy'
+      ctx.drawImage(pigmentCanvas, 0, 0)
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.fillStyle = wash
+      ctx.fillRect(0, 0, width, height)
+      ctx.globalCompositeOperation = 'source-over'
+      return moving
     },
   }
 }

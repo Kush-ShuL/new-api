@@ -39,6 +39,7 @@ export function AppearanceSettings(props: {
     solar: t('Solar system'),
     ribbon: t('Ribbons'),
     geometry: t('Geometry'),
+    refraction: t('Refraction'),
   }
   let backgroundURL = appearance.background
   if (backgroundURL.startsWith('data:')) backgroundURL = ''
@@ -57,7 +58,7 @@ export function AppearanceSettings(props: {
           onValueChange={(homeStyle: Appearance['homeStyle']) =>
             update({ homeStyle })
           }
-          className='grid-cols-2 gap-2 sm:grid-cols-4'
+          className='grid-cols-2 gap-2 sm:grid-cols-3'
         >
           {HOME_STYLES.map((style) => (
             <Label

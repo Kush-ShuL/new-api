@@ -167,6 +167,52 @@ For commercial licensing, please contact support@quantumnous.com
   border-color: var(--art-ink);
 }
 
+[data-home-style='refraction'] .art-home {
+  justify-items: center;
+  text-align: center;
+  padding-inline: clamp(1rem, 5vw, 6rem);
+}
+
+[data-home-style='refraction']:not([data-home-transparent]) .art-home {
+  --art-paper: #080b0e;
+  --art-ink: #f5f6f4;
+  background: radial-gradient(ellipse at 54% 58%, #090b0c, #020304 78%);
+}
+
+[data-home-style='refraction'] .art-home-copy {
+  width: min(100%, 76rem);
+  max-width: 100%;
+  padding: clamp(1.5rem, 5.6vh, 3.75rem) clamp(0.25rem, 2vw, 2rem);
+  background: color-mix(in srgb, var(--art-paper) 48%, transparent);
+}
+
+[data-home-style='refraction'] .art-home-copy h1 {
+  display: grid;
+  gap: 0.55rem;
+  font-size: clamp(2.2rem, 7.5vw, 6.7rem);
+  line-height: 1.04;
+  font-weight: 800;
+}
+
+[data-home-style='refraction']
+  .art-home-copy
+  h1
+  span:first-child:not(:last-child) {
+  font-size: clamp(1rem, 1.65vw, 1.4rem);
+  line-height: 1.35;
+  font-weight: 550;
+  letter-spacing: 0.025em;
+}
+
+[data-home-style='refraction'] .art-home-copy p {
+  margin-block-start: 0.95rem;
+}
+
+[data-home-style='refraction'] .art-home-actions {
+  justify-content: center;
+  margin-block-start: 1.5rem;
+}
+
 @media (max-width: 640px) {
   .art-home {
     padding-inline: clamp(1.5rem, 8vw, 3rem);

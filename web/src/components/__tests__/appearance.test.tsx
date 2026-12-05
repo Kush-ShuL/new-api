@@ -75,6 +75,8 @@ describe('custom background and glass UI', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('radio', { name: 'Ribbons' }))
     expect(screen.getByRole('radio', { name: 'Ribbons' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Refraction' }))
+    expect(screen.getByRole('radio', { name: 'Refraction' })).toBeChecked()
     await user.click(
       screen.getByRole('switch', { name: 'Transparent homepage background' })
     )

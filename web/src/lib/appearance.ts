@@ -18,7 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
-export const HOME_STYLES = ['original', 'solar', 'ribbon', 'geometry'] as const
+export const HOME_STYLES = [
+  'original',
+  'solar',
+  'ribbon',
+  'geometry',
+  'refraction',
+] as const
 
 export const appearanceSchema = z.object({
   glassEnabled: z.boolean(),

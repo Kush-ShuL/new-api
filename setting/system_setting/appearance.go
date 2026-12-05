@@ -35,7 +35,7 @@ func ParseAppearanceSettings(raw string) (AppearanceSettings, error) {
 		return value, nil
 	}
 	if common.GetJsonType(common.RawMessage(raw)) != "object" || common.UnmarshalJsonStr(raw, &value) != nil ||
-		!slices.Contains([]string{"original", "solar", "ribbon", "geometry"}, value.HomeStyle) ||
+		!slices.Contains([]string{"original", "solar", "ribbon", "geometry", "refraction"}, value.HomeStyle) ||
 		len(value.Background) > 1_500_000 ||
 		value.ImageOpacity < 0 || value.ImageOpacity > 100 ||
 		value.MaskOpacity < 0 || value.MaskOpacity > 100 ||

@@ -23,6 +23,9 @@ func TestAppearanceSettings(t *testing.T) {
 	assert.Equal(t, "geometry", value.HomeStyle)
 	assert.True(t, value.HomeTransparent)
 	assert.False(t, value.HomeFollowGlass)
+	value, err = ParseAppearanceSettings(`{"homeStyle":"refraction"}`)
+	require.NoError(t, err)
+	assert.Equal(t, "refraction", value.HomeStyle)
 	for _, raw := range []string{`null`, `[]`, `{"homeStyle":"unknown"}`, `{"blurStrength":61}`, `{"blurStrength":-1}`, `{"imageOpacity":101}`, `{"surfaceOpacity":-1}`} {
 		_, err := ParseAppearanceSettings(raw)
 		require.Error(t, err, raw)
