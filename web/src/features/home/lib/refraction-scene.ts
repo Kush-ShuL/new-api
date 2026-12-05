@@ -53,7 +53,7 @@ export function mountRefraction(canvas: HTMLCanvasElement) {
   // Keep the optical background black; the lens composites it onto the site's background.
   renderer.setClearColor(0, 1)
   renderer.toneMapping = ACESFilmicToneMapping
-  renderer.transmissionResolutionScale = 0.5
+  renderer.transmissionResolutionScale = 1
   const scene = new Scene()
   const camera = new PerspectiveCamera(fieldOfView, 1, 0.1, 30)
   camera.position.z = cameraDepth
@@ -102,6 +102,7 @@ export function mountRefraction(canvas: HTMLCanvasElement) {
   strands[0].add(bubbles)
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let displayDensity = matchMedia(`(resolution: ${devicePixelRatio}dppx)`)
   const pointer = new Vector2()
   const gaze = new Vector2()
   const events = new AbortController()
@@ -111,7 +112,7 @@ export function mountRefraction(canvas: HTMLCanvasElement) {
   let elapsed = 0
   let visible = true
   let lost = false
-  // Studio Small 03 by Greg Zaal (Poly Haven, CC0), downsampled as a lighting probe.
+  // Studio Small 03 by Greg Zaal (Poly Haven, CC0), graded for the glass lighting rig.
   const probe = new HDRLoader().load(
     new URL('../../../assets/home/refraction-studio.hdr', import.meta.url).href,
     (texture) => {
@@ -164,15 +165,13 @@ export function mountRefraction(canvas: HTMLCanvasElement) {
     const height = canvas.clientHeight
     if (!width || !height) return
     const aspect = width / height
-    renderer.setPixelRatio(
-      Math.min(
-        devicePixelRatio || 1,
-        1.5,
-        Math.sqrt(1_250_000 / (width * height))
-      )
+    const density = Math.min(
+      window.devicePixelRatio || 1,
+      renderer.capabilities.maxTextureSize / Math.max(width, height)
     )
+    renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
-    lens.resize(canvas.width, canvas.height)
+    lens.resize(canvas.width, canvas.height, density)
     camera.aspect = aspect
     camera.updateProjectionMatrix()
     const bead = new Object3D()
@@ -220,6 +219,18 @@ export function mountRefraction(canvas: HTMLCanvasElement) {
   }
   const size = new ResizeObserver(resize)
   size.observe(canvas)
+  function densityChanged() {
+    displayDensity = matchMedia(`(resolution: ${devicePixelRatio}dppx)`)
+    displayDensity.addEventListener('change', densityChanged, {
+      ...options,
+      once: true,
+    })
+    resize()
+  }
+  displayDensity.addEventListener('change', densityChanged, {
+    ...options,
+    once: true,
+  })
   const viewport = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     resume()

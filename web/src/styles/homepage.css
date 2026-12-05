@@ -182,8 +182,10 @@ For commercial licensing, please contact support@quantumnous.com
 [data-home-style='refraction'] .art-home-copy {
   width: min(100%, 76rem);
   max-width: 100%;
-  padding: clamp(1.5rem, 5.6vh, 3.75rem) clamp(0.25rem, 2vw, 2rem);
-  background: color-mix(in srgb, var(--art-paper) 48%, transparent);
+}
+
+[data-home-style='refraction'] .art-home-copy :is(h1, p) {
+  text-shadow: 0 1px 9px var(--art-paper);
 }
 
 [data-home-style='refraction'] .art-home-copy h1 {

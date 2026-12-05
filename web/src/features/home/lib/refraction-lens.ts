@@ -52,6 +52,7 @@ export function createRefractionLens(
       image: { value: target.texture },
       depthMap: { value: target.depthTexture },
       pixel: { value: new Vector2() },
+      density: { value: 1 },
       clip: { value: new Vector2(camera.near, camera.far) },
     },
     vertexShader: `
@@ -64,18 +65,23 @@ export function createRefractionLens(
     fragmentShader: `
       uniform sampler2D image, depthMap;
       uniform vec2 pixel, clip;
+      uniform float density;
       varying vec2 screenUV;
       void main() {
         float depth = texture2D(depthMap, screenUV).x;
         float distanceToLens = clip.x * clip.y / (clip.y - depth * (clip.y - clip.x));
-        float blur = clamp(abs(7.8 / distanceToLens - 1.) * 17., .55, 5.8);
-        float level = max(0., log2(blur * .73));
-        vec2 offset = blur * pixel * .38;
-        vec4 color = .4 * textureLod(image, screenUV, level);
-        color += .15 * textureLod(image, screenUV + offset, level);
-        color += .15 * textureLod(image, screenUV - offset, level);
-        color += .15 * textureLod(image, screenUV + vec2(offset.x, -offset.y), level);
-        color += .15 * textureLod(image, screenUV + vec2(-offset.x, offset.y), level);
+        float defocus = abs(distanceToLens - 7.9);
+        float blur = depth < .99999 ? smoothstep(1.15, 3.55, defocus) * 3.2 * density : 0.;
+        vec4 color = textureLod(image, screenUV, 0.);
+        if (blur > .45) {
+          float level = max(0., log2(blur * .8));
+          vec2 offset = blur * pixel * .38;
+          color = .4 * textureLod(image, screenUV, level);
+          color += .15 * textureLod(image, screenUV + offset, level);
+          color += .15 * textureLod(image, screenUV - offset, level);
+          color += .15 * textureLod(image, screenUV + vec2(offset.x, -offset.y), level);
+          color += .15 * textureLod(image, screenUV + vec2(-offset.x, offset.y), level);
+        }
         vec3 halo = textureLod(image, screenUV, 3.5).rgb;
         color.rgb += .05 * max(halo - .48, 0.);
         float alpha = max(depth < .99999 ? .50 : 0., smoothstep(0., .23, max(color.r, max(color.g, color.b))));
@@ -88,9 +94,10 @@ export function createRefractionLens(
   })
   const quad = new FullScreenQuad(material)
   return {
-    resize(width: number, height: number) {
+    resize(width: number, height: number, density: number) {
       target.setSize(width, height)
       material.uniforms.pixel.value.set(1 / width, 1 / height)
+      material.uniforms.density.value = density
     },
     draw(scene: Scene) {
       renderer.setRenderTarget(target)
