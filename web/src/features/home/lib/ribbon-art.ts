@@ -21,6 +21,13 @@ import { ribbonPaths } from './ribbon-paths'
 
 type Strand = ReturnType<typeof makeStrand>
 type Contact = { strand: Strand; index: number }
+type Grip = Contact & { start: ArtPoint; initial: ArtPoint; reach: number }
+
+function gripWeight(grip: Grip, index: number) {
+  const distance =
+    ((index - grip.index) * grip.strand.path.spacing) / grip.reach
+  return Math.max(0, 1 - distance * distance) ** 2
+}
 
 function makeStrand(path: (typeof ribbonPaths)[number]) {
   return {
@@ -28,30 +35,37 @@ function makeStrand(path: (typeof ribbonPaths)[number]) {
     x: 0,
     y: 0,
     ink: null as CanvasGradient | null,
-    offset: new Float32Array(path.nodes.length),
-    velocity: new Float32Array(path.nodes.length),
+    nodes: path.nodes.map(({ x, y }) => ({ x, y, dx: 0, dy: 0, vx: 0, vy: 0 })),
     active: false,
   }
+}
+
+function settle(strand: Strand) {
+  for (const node of strand.nodes) {
+    node.dx = 0
+    node.dy = 0
+    node.vx = 0
+    node.vy = 0
+  }
+  strand.active = false
 }
 
 export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
   const strands = ribbonPaths.map(makeStrand)
   let view: ArtView
-  let held:
-    | (Contact & { start: ArtPoint; rest: number; target: number })
-    | null = null
+  let held: Grip | null = null
 
   function contactAt(x: number, y: number): Contact | null {
     // Test the painted line in stacking order, including its current deflection.
     for (let s = strands.length - 1; s >= 0; s--) {
       const strand = strands[s]
-      const { nodes, width } = strand.path
-      let nearest = (width / 2) ** 2
+      const nodes = strand.nodes
+      let nearest = (strand.path.width / 2) ** 2
       let index = -1
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i]
-        const dx = node.x + strand.x + node.nx * strand.offset[i] - x
-        const dy = node.y + strand.y + node.ny * strand.offset[i] - y
+        const dx = node.x + strand.x + node.dx - x
+        const dy = node.y + strand.y + node.dy - y
         const d2 = dx * dx + dy * dy
         if (d2 <= nearest) {
           nearest = d2
@@ -63,39 +77,44 @@ export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
     return null
   }
 
-  // Transverse waves couple neighboring samples along this ribbon only.
+  // Tension travels along the strand; the painted contact follows the pointer in 2D.
   function advance(strand: Strand, dt: number) {
-    const { offset, velocity, path } = strand
+    const { nodes, path } = strand
     const grab = held?.strand === strand ? held : null
+    const pin = grab && nodes[grab.index]
     const tension = (185 / path.spacing) ** 2
     const steps = Math.max(1, Math.ceil(dt * 120))
     const step = dt / steps
     const drag = Math.exp(-8.5 * step)
     for (let k = 0; k < steps; k++) {
-      for (let i = 0; i < offset.length; i++) {
-        const before = offset[Math.max(0, i - 1)]
-        const after = offset[Math.min(offset.length - 1, i + 1)]
-        let force = tension * (before + after - 2 * offset[i]) - 56 * offset[i]
-        if (grab) {
-          const distance = ((i - grab.index) * path.spacing) / 24
-          const weight = Math.max(0, 1 - distance * distance) ** 2
-          force += weight * (640 * (grab.target - offset[i]) - 22 * velocity[i])
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]
+        if (node === pin) continue
+        const before = nodes[Math.max(0, i - 1)]
+        const after = nodes[Math.min(nodes.length - 1, i + 1)]
+        let fx = tension * (before.dx + after.dx - 2 * node.dx) - 56 * node.dx
+        let fy = tension * (before.dy + after.dy - 2 * node.dy) - 56 * node.dy
+        if (grab && pin) {
+          const weight = gripWeight(grab, i)
+          fx += weight * (450 * (pin.dx * weight - node.dx) - 22 * node.vx)
+          fy += weight * (450 * (pin.dy * weight - node.dy) - 22 * node.vy)
         }
-        velocity[i] = (velocity[i] + step * force) * drag
+        node.vx = (node.vx + step * fx) * drag
+        node.vy = (node.vy + step * fy) * drag
       }
-      for (let i = 0; i < offset.length; i++) offset[i] += step * velocity[i]
+      for (const node of nodes) {
+        node.dx += step * node.vx
+        node.dy += step * node.vy
+      }
     }
     let amplitude = 0
     let speed = 0
-    for (let i = 0; i < offset.length; i++) {
-      amplitude = Math.max(amplitude, Math.abs(offset[i]))
-      speed = Math.max(speed, Math.abs(velocity[i]))
+    for (const node of nodes) {
+      amplitude = Math.max(amplitude, Math.abs(node.dx), Math.abs(node.dy))
+      speed = Math.max(speed, Math.abs(node.vx), Math.abs(node.vy))
     }
     strand.active = speed > 0.18 || (!grab && amplitude > 0.035)
-    if (!strand.active && !grab) {
-      offset.fill(0)
-      velocity.fill(0)
-    }
+    if (!strand.active && !grab) settle(strand)
   }
 
   return {
@@ -123,24 +142,38 @@ export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
           )
         )
         strand.ink = gradient
-        strand.offset.fill(0)
-        strand.velocity.fill(0)
-        strand.active = false
+        settle(strand)
       }
     },
     input(from, to, gesture) {
       if (gesture === 'press') {
         const hit = contactAt(to.x, to.y)
         if (!hit) return false
-        const rest = hit.strand.offset[hit.index]
-        held = { ...hit, start: to, rest, target: rest + 3 }
+        const node = hit.strand.nodes[hit.index]
+        node.vx = 0
+        node.vy = 0
+        held = {
+          ...hit,
+          start: to,
+          initial: { x: node.dx, y: node.dy },
+          reach: 28,
+        }
         hit.strand.active = true
         return true
       }
       if (held) {
-        const { nx, ny } = held.strand.path.nodes[held.index]
-        const pull = (to.x - held.start.x) * nx + (to.y - held.start.y) * ny
-        held.target = held.rest + 32 * Math.tanh((pull + 3) / 32)
+        const { nodes } = held.strand
+        const pin = nodes[held.index]
+        const pullX = to.x - held.start.x
+        const pullY = to.y - held.start.y
+        const shiftX = held.initial.x + pullX - pin.dx
+        const shiftY = held.initial.y + pullY - pin.dy
+        held.reach = 28 + 1.7 * Math.hypot(pullX, pullY)
+        for (let i = 0; i < nodes.length; i++) {
+          const weight = gripWeight(held, i)
+          nodes[i].dx += shiftX * weight
+          nodes[i].dy += shiftY * weight
+        }
         held.strand.active = true
         return true
       }
@@ -157,18 +190,18 @@ export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
         )
         if (!hit) continue
         const { strand, index } = hit
-        const { nx, ny } = strand.path.nodes[index]
-        const impulse = (27 * (dx * nx + dy * ny)) / samples
         for (
           let i = Math.max(0, index - 4);
-          i <= Math.min(strand.offset.length - 1, index + 4);
+          i <= Math.min(strand.nodes.length - 1, index + 4);
           i++
         ) {
           const weight = Math.max(0, 1 - ((i - index) / 4) ** 2) ** 2
-          strand.velocity[i] = Math.min(
-            510,
-            Math.max(-510, strand.velocity[i] + impulse * weight)
-          )
+          const node = strand.nodes[i]
+          const vx = node.vx + (27 * dx * weight) / samples
+          const vy = node.vy + (27 * dy * weight) / samples
+          const limit = Math.min(1, 510 / (Math.hypot(vx, vy) || 1))
+          node.vx = vx * limit
+          node.vy = vy * limit
         }
         strand.active = true
         affected = true
@@ -181,11 +214,7 @@ export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
     },
     reset() {
       held = null
-      for (const strand of strands) {
-        strand.offset.fill(0)
-        strand.velocity.fill(0)
-        strand.active = false
-      }
+      for (const strand of strands) settle(strand)
     },
     draw(dt) {
       if (!view) return false
@@ -197,38 +226,15 @@ export function createRibbonArt(ctx: CanvasRenderingContext2D): ArtScene {
       let moving = false
       for (const strand of strands) {
         if (strand.active) advance(strand, dt)
-        const { nodes, width, muted } = strand.path
+        const { width, muted } = strand.path
         ctx.beginPath()
-        for (let i = 0; i < nodes.length; i++) {
-          const node = nodes[i]
-          ctx.lineTo(
-            node.x + strand.x + node.nx * strand.offset[i],
-            node.y + strand.y + node.ny * strand.offset[i]
-          )
+        for (const node of strand.nodes) {
+          ctx.lineTo(node.x + strand.x + node.dx, node.y + strand.y + node.dy)
         }
         ctx.lineWidth = width
         ctx.globalAlpha = muted ? 0.22 : 1
         ctx.strokeStyle = strand.ink ?? 'transparent'
         ctx.stroke()
-        if (!muted && (strand.active || held?.strand === strand)) {
-          // A narrow reflection opens where the ribbon bends and travels with the fold.
-          ctx.beginPath()
-          for (const side of [0, 1]) {
-            for (let k = 0; k < nodes.length; k++) {
-              const i = side === 0 ? k : nodes.length - 1 - k
-              const node = nodes[i]
-              const lift = Math.min(1, Math.abs(strand.offset[i]) / 19)
-              const edge =
-                strand.offset[i] - width * (0.29 - side * lift * 0.14)
-              ctx.lineTo(
-                node.x + strand.x + node.nx * edge,
-                node.y + strand.y + node.ny * edge
-              )
-            }
-          }
-          ctx.fillStyle = 'rgb(255 246 225 / 22%)'
-          ctx.fill()
-        }
         moving ||= strand.active
       }
       ctx.globalAlpha = 1

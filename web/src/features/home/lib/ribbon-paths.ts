@@ -58,7 +58,7 @@ function ribbon(
   const intervals = Math.max(2, Math.round(length / 6))
   const spacing = length / intervals
   let segment = 1
-  const samples = Array.from({ length: intervals + 1 }, (_, i): Point => {
+  const nodes = Array.from({ length: intervals + 1 }, (_, i) => {
     const arc = Math.min(i * spacing, length)
     while (segment < points.length - 1 && distances[segment] < arc) segment++
     const a = points[segment - 1]
@@ -66,15 +66,7 @@ function ribbon(
     const t =
       (arc - distances[segment - 1]) /
       (distances[segment] - distances[segment - 1])
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-  })
-  const nodes = samples.map(([px, py], i) => {
-    const before = samples[Math.max(i - 1, 0)]
-    const after = samples[Math.min(i + 1, intervals)]
-    const tx = after[0] - before[0]
-    const ty = after[1] - before[1]
-    const magnitude = Math.hypot(tx, ty)
-    return { x: px, y: py, nx: -ty / magnitude, ny: tx / magnitude }
+    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t }
   })
   return {
     corner,

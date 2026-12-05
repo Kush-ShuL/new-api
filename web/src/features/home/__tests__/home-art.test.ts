@@ -18,8 +18,39 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
+import type { ArtPoint } from '../lib/home-art'
 import { PigmentSurface } from '../lib/pigment-surface'
 import { createRibbonArt } from '../lib/ribbon-art'
+
+function ribbonCanvas() {
+  const strokes: ArtPoint[][] = []
+  let current: ArtPoint[] = []
+  const ctx = {
+    createLinearGradient: () => ({ addColorStop() {} }),
+    beginPath() {
+      current = []
+    },
+    lineTo(x: number, y: number) {
+      current.push({ x, y })
+    },
+    stroke() {
+      strokes.push(current)
+    },
+    clearRect() {
+      strokes.length = 0
+    },
+    setTransform() {},
+  } as unknown as CanvasRenderingContext2D
+  const scene = createRibbonArt(ctx)
+  scene.resize({
+    width: 855,
+    height: 480,
+    unit: 1,
+    density: 1,
+    portrait: false,
+  })
+  return { scene, strokes }
+}
 
 describe('homepage artwork gestures', () => {
   it('disturbs only the pigment under the stroke and restores its original pixels', () => {
@@ -73,23 +104,7 @@ describe('homepage artwork gestures', () => {
   })
 
   it('plucks a crossed ribbon and leaves a nearby pass through open space still', () => {
-    const ctx = {
-      createLinearGradient: () => ({ addColorStop() {} }),
-      beginPath() {},
-      lineTo() {},
-      stroke() {},
-      fill() {},
-      clearRect() {},
-      setTransform() {},
-    } as unknown as CanvasRenderingContext2D
-    const scene = createRibbonArt(ctx)
-    scene.resize({
-      width: 855,
-      height: 480,
-      unit: 1,
-      density: 1,
-      portrait: false,
-    })
+    const { scene } = ribbonCanvas()
     expect(scene.input({ x: 533, y: 134 }, { x: 539, y: 135 }, 'hover')).toBe(
       false
     )
@@ -100,5 +115,31 @@ describe('homepage artwork gestures', () => {
     expect(scene.draw(1 / 60)).toBe(true)
     for (let i = 0; i < 140; i++) scene.draw(1 / 60)
     expect(scene.draw(1 / 60)).toBe(false)
+  })
+
+  it('keeps a grabbed ribbon tip under the pointer for long pulls, diagonals and reversals', () => {
+    const { scene, strokes } = ribbonCanvas()
+    const tip = { x: 48, y: 337 }
+    scene.draw(1 / 60)
+    const stroke = strokes.findIndex((points) => {
+      const end = points.at(-1)
+      return end && Math.hypot(end.x - tip.x, end.y - tip.y) < 0.01
+    })
+    expect(stroke).toBeGreaterThanOrEqual(0)
+    expect(scene.input(tip, tip, 'press')).toBe(true)
+    let previous = tip
+    for (const to of [
+      { x: 166, y: 337 },
+      { x: 180, y: 209 },
+      { x: -24, y: 390 },
+      tip,
+    ]) {
+      scene.input(previous, to, 'drag')
+      scene.draw(1 / 60)
+      const end = strokes[stroke].at(-1)
+      expect(end?.x).toBeCloseTo(to.x)
+      expect(end?.y).toBeCloseTo(to.y)
+      previous = to
+    }
   })
 })

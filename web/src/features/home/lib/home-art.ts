@@ -110,6 +110,13 @@ export function mountHomeArt(
   function leave(event: PointerEvent) {
     if (!event.isPrimary || (event.type === 'pointerleave' && pressed)) return
     if (pressed) {
+      if (event.type === 'pointerup' && previous) {
+        scene.input(
+          previous,
+          { x: event.offsetX / unit, y: event.offsetY / unit },
+          'drag'
+        )
+      }
       scene.release()
       schedule()
     }
