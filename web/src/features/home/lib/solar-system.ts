@@ -187,9 +187,6 @@ export function createSolarSystem(
     textureCache.set(name, texture)
     return texture
   }
-  const galaxy = loadTexture('galaxy.jpg')
-  galaxy.mapping = THREE.EquirectangularReflectionMapping
-  scene.background = galaxy
   scene.backgroundIntensity = 1.1
   scene.backgroundRotation.set(0.3, 0.6, -0.35)
   const solar = new THREE.Group()
@@ -611,6 +608,12 @@ export function createSolarSystem(
   reduce.addEventListener('change', resume)
   reset(false)
   return {
+    setSkyVisible(visible: boolean) {
+      const sky = visible ? loadTexture('galaxy.jpg') : null
+      if (sky) sky.mapping = THREE.EquirectangularReflectionMapping
+      scene.background = sky
+      renderOnce()
+    },
     setPaused(value: boolean) {
       paused = value
       resume()

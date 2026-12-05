@@ -21,9 +21,10 @@ import { useTranslation } from 'react-i18next'
 import { ImageUpload } from '@/components/image-upload'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import type { Appearance } from '@/lib/appearance'
+import { HOME_STYLES, type Appearance } from '@/lib/appearance'
 import { uploadBackground } from '@/lib/upload-background'
 
 export function AppearanceSettings(props: {
@@ -32,6 +33,13 @@ export function AppearanceSettings(props: {
 }) {
   const { t } = useTranslation()
   const appearance = props.value
+  const canSetWallpaper = appearance.glassEnabled || appearance.homeTransparent
+  const homeLabels = {
+    original: t('Original'),
+    solar: t('Solar system'),
+    ribbon: t('Ribbons'),
+    geometry: t('Geometry'),
+  }
   let backgroundURL = appearance.background
   if (backgroundURL.startsWith('data:')) backgroundURL = ''
   if (backgroundURL.startsWith('/')) {
@@ -41,6 +49,46 @@ export function AppearanceSettings(props: {
     props.onChange({ ...appearance, ...value })
   return (
     <section className='space-y-5'>
+      <fieldset className='space-y-3'>
+        <legend className='text-sm font-medium'>{t('Homepage style')}</legend>
+        <RadioGroup
+          aria-label={t('Homepage style')}
+          value={appearance.homeStyle}
+          onValueChange={(homeStyle: Appearance['homeStyle']) =>
+            update({ homeStyle })
+          }
+          className='grid-cols-2 gap-2 sm:grid-cols-4'
+        >
+          {HOME_STYLES.map((style) => (
+            <Label
+              key={style}
+              htmlFor={`home-style-${style}`}
+              className='hover:bg-muted/35 has-[[data-checked]]:border-primary/60 flex cursor-pointer gap-2 rounded-lg border px-3 py-3'
+            >
+              <RadioGroupItem id={`home-style-${style}`} value={style} />
+              {homeLabels[style]}
+            </Label>
+          ))}
+        </RadioGroup>
+      </fieldset>
+      <div className='flex items-center justify-between gap-3'>
+        <Label htmlFor='home-transparent'>
+          {t('Transparent homepage background')}
+        </Label>
+        <Switch
+          id='home-transparent'
+          checked={appearance.homeTransparent}
+          onCheckedChange={(homeTransparent) => update({ homeTransparent })}
+        />
+      </div>
+      <div className='flex items-center justify-between gap-3'>
+        <Label htmlFor='home-glass'>{t('Apply site glass to homepage')}</Label>
+        <Switch
+          id='home-glass'
+          checked={appearance.homeFollowGlass}
+          onCheckedChange={(homeFollowGlass) => update({ homeFollowGlass })}
+        />
+      </div>
       <div className='flex items-center justify-between gap-3'>
         <Label htmlFor='experimental-glass'>
           {t('Frosted glass UI (experimental)')}
@@ -51,11 +99,6 @@ export function AppearanceSettings(props: {
           onCheckedChange={(glassEnabled) => update({ glassEnabled })}
         />
       </div>
-      <p className='text-muted-foreground text-sm'>
-        {t(
-          'Custom backgrounds are available when frosted glass UI is enabled.'
-        )}
-      </p>
       <div className='space-y-2'>
         <Label htmlFor='background-url'>{t('Background image URL')}</Label>
         <Input
@@ -63,7 +106,7 @@ export function AppearanceSettings(props: {
           type='url'
           placeholder='https://example.com/background.webp'
           value={backgroundURL}
-          disabled={!appearance.glassEnabled}
+          disabled={!canSetWallpaper}
           onChange={(event) => update({ background: event.target.value })}
         />
       </div>
@@ -71,7 +114,7 @@ export function AppearanceSettings(props: {
         label={t('Upload background image')}
         value={appearance.background}
         maxBytes={100 * 1024 * 1024}
-        disabled={!appearance.glassEnabled}
+        disabled={!canSetWallpaper}
         onChange={(background) => update({ background })}
         onUpload={uploadBackground}
       />
@@ -92,7 +135,7 @@ export function AppearanceSettings(props: {
             min={0}
             max={100}
             value={[appearance.imageOpacity]}
-            disabled={!appearance.glassEnabled}
+            disabled={!canSetWallpaper}
             onValueChange={(value) =>
               update({
                 imageOpacity: Number(Array.isArray(value) ? value[0] : value),
@@ -113,7 +156,7 @@ export function AppearanceSettings(props: {
             min={0}
             max={100}
             value={[appearance.maskOpacity]}
-            disabled={!appearance.glassEnabled}
+            disabled={!canSetWallpaper}
             onValueChange={(value) =>
               update({
                 maskOpacity: Number(Array.isArray(value) ? value[0] : value),

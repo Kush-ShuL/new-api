@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
@@ -25,9 +25,15 @@ import { RichContent } from '@/components/rich-content'
 import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { WorkspaceHome } from './components/workspace-home'
 import { useHomePageContent } from './hooks'
+
+import '@/styles/homepage.css'
+
+const OriginalHome = lazy(() => import('./components/original-home'))
+const ArtHome = lazy(() => import('./components/art-home'))
+const WorkspaceHome = lazy(() => import('./components/workspace-home'))
 
 export function Home() {
   const { i18n, t } = useTranslation()
@@ -36,6 +42,12 @@ export function Home() {
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
   const { content, isLoaded, isUrl } = useHomePageContent()
+  const appearance = useSystemConfigStore((state) => state.config.appearance)
+  const loadingAppearance = useSystemConfigStore((state) => state.loading)
+  const style = appearance?.homeStyle ?? 'solar'
+  const transparent = appearance?.homeTransparent ?? false
+  const glass =
+    !!appearance?.glassEnabled && (appearance.homeFollowGlass ?? true)
 
   const syncIframePreferences = useCallback(() => {
     try {
@@ -58,7 +70,7 @@ export function Home() {
     }
   }, [isUrl, syncIframePreferences])
 
-  if (!isLoaded) {
+  if (!isLoaded || (!content && loadingAppearance)) {
     return (
       <PublicLayout showMainContainer={false}>
         <main className='flex min-h-screen items-center justify-center'>
@@ -123,11 +135,36 @@ export function Home() {
   return (
     <PublicLayout
       showMainContainer={false}
-      headerProps={{ className: 'solar-public-header' }}
+      transparentBackground
+      headerProps={
+        style === 'solar' ? { className: 'solar-public-header' } : undefined
+      }
     >
-      <div className='solar-home-page'>
-        <WorkspaceHome isAuthenticated={isAuthenticated} />
-        <Footer />
+      <div
+        data-home-style={style}
+        data-home-transparent={transparent || undefined}
+        data-home-glass={glass || undefined}
+      >
+        <Suspense fallback={null}>
+          {style === 'ribbon' || style === 'geometry' ? (
+            <ArtHome style={style} isAuthenticated={isAuthenticated} />
+          ) : (
+            <>
+              {style === 'original' ? (
+                <div className='home-lower-surface'>
+                  <OriginalHome isAuthenticated={isAuthenticated} />
+                </div>
+              ) : (
+                <WorkspaceHome
+                  isAuthenticated={isAuthenticated}
+                  transparent={transparent}
+                  glass={glass}
+                />
+              )}
+              <Footer className='home-lower-surface' />
+            </>
+          )}
+        </Suspense>
       </div>
     </PublicLayout>
   )

@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+export const HOME_STYLES = ['original', 'solar', 'ribbon', 'geometry'] as const
+
 export const appearanceSchema = z.object({
   glassEnabled: z.boolean(),
   background: z.string().max(1_500_000),
@@ -25,6 +27,9 @@ export const appearanceSchema = z.object({
   maskOpacity: z.number().int().min(0).max(100),
   surfaceOpacity: z.number().int().min(0).max(100),
   blurStrength: z.number().int().min(0).max(60),
+  homeStyle: z.enum(HOME_STYLES),
+  homeTransparent: z.boolean(),
+  homeFollowGlass: z.boolean(),
 })
 
 export type Appearance = z.infer<typeof appearanceSchema>
@@ -36,4 +41,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   maskOpacity: 35,
   surfaceOpacity: 85,
   blurStrength: 20,
+  homeStyle: 'solar',
+  homeTransparent: false,
+  homeFollowGlass: true,
 }

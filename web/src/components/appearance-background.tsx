@@ -21,7 +21,11 @@ import { useEffect, type CSSProperties } from 'react'
 import { DEFAULT_APPEARANCE } from '@/lib/appearance'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-export function AppearanceBackground() {
+export function AppearanceBackground({
+  isHomePage = false,
+}: {
+  isHomePage?: boolean
+}) {
   const appearance = useSystemConfigStore(
     (state) => state.config.appearance ?? DEFAULT_APPEARANCE
   )
@@ -33,12 +37,14 @@ export function AppearanceBackground() {
     surfaceOpacity,
     blurStrength,
   } = appearance
+  const showWallpaper =
+    !!background && (glassEnabled || (isHomePage && appearance.homeTransparent))
 
   useEffect(() => {
     document.documentElement.toggleAttribute('data-glass-ui', glassEnabled)
     document.documentElement.toggleAttribute(
       'data-appearance-background',
-      glassEnabled && !!background
+      showWallpaper
     )
     document.documentElement.style.setProperty(
       '--glass-opacity',
@@ -54,9 +60,9 @@ export function AppearanceBackground() {
       document.documentElement.style.removeProperty('--glass-opacity')
       document.documentElement.style.removeProperty('--glass-blur')
     }
-  }, [glassEnabled, background, surfaceOpacity, blurStrength])
+  }, [glassEnabled, showWallpaper, surfaceOpacity, blurStrength])
 
-  if (!glassEnabled || !background) return null
+  if (!showWallpaper) return null
   return (
     <div
       className='appearance-background'

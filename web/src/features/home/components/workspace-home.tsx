@@ -37,7 +37,11 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { SolarHero } from './solar-hero'
 
-export function WorkspaceHome(props: { isAuthenticated: boolean }) {
+export default function WorkspaceHome(props: {
+  isAuthenticated: boolean
+  transparent: boolean
+  glass: boolean
+}) {
   const { t } = useTranslation()
   const { status } = useStatus()
   const [protocol, setProtocol] = useState<'responses' | 'messages'>(
@@ -76,8 +80,8 @@ export function WorkspaceHome(props: { isAuthenticated: boolean }) {
 
   return (
     <>
-      <SolarHero isAuthenticated={props.isAuthenticated} />
-      <main id='home-models' className='solar-workspace'>
+      <SolarHero {...props} />
+      <main id='home-models' className='solar-workspace home-lower-surface'>
         <div className='solar-workspace-heading'>
           <h2>{t('Make your first request')}</h2>
           <div className='solar-api-address'>

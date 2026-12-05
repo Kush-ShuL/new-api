@@ -28,7 +28,8 @@ For commercial licensing, please contact support@quantumnous.com
   background-color: var(--background);
 }
 
-html[data-glass-ui] #root {
+html[data-glass-ui] #root,
+html[data-appearance-background] #root {
   isolation: isolate;
 }
 

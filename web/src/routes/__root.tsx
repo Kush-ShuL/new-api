@@ -23,6 +23,7 @@ import {
   Outlet,
   redirect,
   useNavigate,
+  useRouterState,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
@@ -47,6 +48,9 @@ import { useAuthStore } from '@/stores/auth-store'
 
 function RootComponent() {
   const navigate = useNavigate()
+  const isHomePage = useRouterState({
+    select: (state) => state.location.pathname === '/',
+  })
   const queryClient = useQueryClient()
 
   // Load system configuration (logo, system name, etc.) from backend
@@ -95,7 +99,7 @@ function RootComponent() {
 
   return (
     <ThemeCustomizationProvider>
-      <AppearanceBackground />
+      <AppearanceBackground isHomePage={isHomePage} />
       <NavigationProgress />
       <Outlet />
       <Toaster closeButton duration={5000} position='top-center' richColors />

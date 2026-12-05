@@ -43,7 +43,10 @@ export function AppearanceSection(props: { defaultValue: string }) {
   const [defaults] = useState<Appearance>(() => {
     if (!props.defaultValue) return DEFAULT_APPEARANCE
     try {
-      const result = appearanceSchema.safeParse(JSON.parse(props.defaultValue))
+      const result = appearanceSchema.safeParse({
+        ...DEFAULT_APPEARANCE,
+        ...JSON.parse(props.defaultValue),
+      })
       return result.success ? result.data : DEFAULT_APPEARANCE
     } catch {
       return DEFAULT_APPEARANCE

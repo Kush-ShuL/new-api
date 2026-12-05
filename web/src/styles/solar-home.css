@@ -16,14 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-.solar-home-page {
-  color: var(--foreground);
-  background: var(--background);
-}
-.solar-home-page > footer,
-html[data-glass-ui] .solar-home-page > footer {
-  background-color: var(--background);
-}
 .solar-public-header > div {
   max-width: 100%;
   padding: 0;
@@ -44,7 +36,7 @@ html[data-glass-ui] .solar-home-page > footer {
   width: 100%;
   padding: 64px clamp(24px, 5vw, 96px) 48px;
 }
-.solar-home-page > footer > div {
+[data-home-style='solar'] > footer > div {
   max-width: none;
   padding-inline: clamp(24px, 5vw, 96px);
 }
@@ -233,23 +225,20 @@ html[data-glass-ui] .solar-home-page > footer {
   font-size: 14px;
   font-weight: 500;
 }
-.solar-action-primary {
+.solar-hero .home-action-primary {
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.solar-action-primary:hover {
+.solar-hero .home-action-primary:hover {
   background: color-mix(in srgb, var(--primary) 90%, transparent);
 }
-.solar-action-secondary {
+.solar-hero .home-action-secondary {
   background: var(--background);
   color: var(--foreground);
   border-color: var(--border);
   backdrop-filter: blur(12px);
 }
-html[data-glass-ui] .solar-hero .solar-action-secondary {
-  background-color: var(--background);
-}
-.solar-action-secondary:hover {
+.solar-hero .home-action-secondary:hover {
   background: var(--accent);
   color: var(--accent-foreground);
 }

@@ -28,6 +28,7 @@ export type SolarBackgroundHandle = {
 export default function SolarBackground(props: {
   ref?: Ref<SolarBackgroundHandle>
   paused: boolean
+  showSky: boolean
   selectedBody: number | null
   onReady: () => void
   onUnavailable: () => void
@@ -48,6 +49,9 @@ export default function SolarBackground(props: {
       scene.current = null
     }
   }, [onReady, onUnavailable])
+  useEffect(() => {
+    scene.current?.setSkyVisible(props.showSky)
+  }, [props.showSky])
   useEffect(() => {
     scene.current?.setPaused(props.paused)
   }, [props.paused])

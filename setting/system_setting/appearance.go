@@ -2,6 +2,7 @@ package system_setting
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
@@ -10,12 +11,15 @@ import (
 const AppearanceOptionKey = "AppearanceSettings"
 
 type AppearanceSettings struct {
-	GlassEnabled   bool   `json:"glassEnabled"`
-	Background     string `json:"background"`
-	ImageOpacity   int    `json:"imageOpacity"`
-	MaskOpacity    int    `json:"maskOpacity"`
-	SurfaceOpacity int    `json:"surfaceOpacity"`
-	BlurStrength   int    `json:"blurStrength"`
+	GlassEnabled    bool   `json:"glassEnabled"`
+	Background      string `json:"background"`
+	ImageOpacity    int    `json:"imageOpacity"`
+	MaskOpacity     int    `json:"maskOpacity"`
+	SurfaceOpacity  int    `json:"surfaceOpacity"`
+	BlurStrength    int    `json:"blurStrength"`
+	HomeStyle       string `json:"homeStyle"`
+	HomeTransparent bool   `json:"homeTransparent"`
+	HomeFollowGlass bool   `json:"homeFollowGlass"`
 }
 
 var appearanceCache struct {
@@ -26,11 +30,12 @@ var appearanceCache struct {
 }
 
 func ParseAppearanceSettings(raw string) (AppearanceSettings, error) {
-	value := AppearanceSettings{ImageOpacity: 85, MaskOpacity: 35, SurfaceOpacity: 85, BlurStrength: 20}
+	value := AppearanceSettings{ImageOpacity: 85, MaskOpacity: 35, SurfaceOpacity: 85, BlurStrength: 20, HomeStyle: "solar", HomeFollowGlass: true}
 	if raw == "" {
 		return value, nil
 	}
 	if common.GetJsonType(common.RawMessage(raw)) != "object" || common.UnmarshalJsonStr(raw, &value) != nil ||
+		!slices.Contains([]string{"original", "solar", "ribbon", "geometry"}, value.HomeStyle) ||
 		len(value.Background) > 1_500_000 ||
 		value.ImageOpacity < 0 || value.ImageOpacity > 100 ||
 		value.MaskOpacity < 0 || value.MaskOpacity > 100 ||

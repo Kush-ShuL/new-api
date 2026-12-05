@@ -44,6 +44,52 @@ function AppearanceControls() {
 }
 
 describe('custom background and glass UI', () => {
+  it('keeps existing sites on solar and lets a transparent homepage show its wallpaper independently of glass', () => {
+    const config = mapStatusDataToConfig({
+      appearance: { background: '/sky.webp', glassEnabled: false },
+    })
+    expect(config.appearance).toMatchObject({
+      homeStyle: 'solar',
+      homeFollowGlass: true,
+      homeTransparent: false,
+    })
+    useSystemConfigStore.getState().setConfig({
+      appearance: {
+        ...DEFAULT_APPEARANCE,
+        background: '/sky.webp',
+        homeTransparent: true,
+      },
+    })
+    const view = render(<AppearanceBackground isHomePage />)
+    expect(view.container.querySelector('img')).toHaveAttribute(
+      'src',
+      '/sky.webp'
+    )
+    expect(document.documentElement).not.toHaveAttribute('data-glass-ui')
+    view.rerender(<AppearanceBackground />)
+    expect(view.container.querySelector('img')).toBeNull()
+  })
+
+  it('selects a homepage style and controls transparency separately from glass', async () => {
+    render(<AppearanceControls />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('radio', { name: 'Ribbons' }))
+    expect(screen.getByRole('radio', { name: 'Ribbons' })).toBeChecked()
+    await user.click(
+      screen.getByRole('switch', { name: 'Transparent homepage background' })
+    )
+    expect(screen.getByLabelText('Background image URL')).toBeEnabled()
+    const follow = screen.getByRole('switch', {
+      name: 'Apply site glass to homepage',
+    })
+    expect(follow).toBeChecked()
+    await user.click(follow)
+    expect(follow).not.toBeChecked()
+    expect(
+      screen.getByRole('switch', { name: 'Transparent homepage background' })
+    ).toBeChecked()
+  })
+
   it('uploads background images in chunks when crypto.randomUUID is unavailable', async () => {
     vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(

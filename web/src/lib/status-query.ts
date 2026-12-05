@@ -94,8 +94,10 @@ export function mapStatusDataToConfig(
   }
 
   return {
-    appearance:
-      (data.appearance as Appearance | undefined) ?? DEFAULT_APPEARANCE,
+    appearance: {
+      ...DEFAULT_APPEARANCE,
+      ...(data.appearance as Partial<Appearance> | undefined),
+    },
     modelCustomizations:
       (data.model_customizations as SystemConfig['modelCustomizations']) ?? {},
     systemName: (data.system_name as string | undefined) || DEFAULT_SYSTEM_NAME,

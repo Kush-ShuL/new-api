@@ -1,0 +1,188 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.home-lower-surface {
+  background-color: var(--background);
+}
+
+[data-home-transparent] .home-lower-surface,
+[data-home-transparent] .solar-hero,
+[data-home-transparent] .art-home {
+  background-color: transparent;
+}
+
+[data-home-glass] .home-lower-surface,
+[data-home-glass] .solar-request,
+[data-home-glass] .solar-view-controls,
+[data-home-glass] .solar-hero .home-action-secondary {
+  background-color: color-mix(
+    in srgb,
+    var(--background) var(--glass-opacity),
+    transparent
+  );
+  backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+}
+
+.home-scene-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+[data-home-glass] .home-scene-glass {
+  background-color: color-mix(
+    in srgb,
+    var(--home-scene-tint, #07090d) var(--glass-opacity),
+    transparent
+  );
+  backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+}
+
+[data-home-transparent] {
+  --home-scene-tint: var(--background);
+}
+
+[data-home-transparent] .solar-shade {
+  background: none;
+}
+
+[data-home-transparent]
+  :is(.solar-copy, .solar-copy p, .solar-caption, .solar-texture-credit) {
+  color: var(--foreground);
+  text-shadow: 0 1px 8px var(--background);
+}
+
+.art-home {
+  --art-ink: var(--foreground);
+  --art-paper: var(--background);
+  --home-scene-tint: var(--art-paper);
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-block-size: 100svh;
+  min-block-size: 100dvh;
+  overflow: clip;
+  background-color: var(--art-paper);
+  color: var(--art-ink);
+  padding: max(5rem, env(safe-area-inset-top)) clamp(1.5rem, 10.7vw, 13rem)
+    max(3rem, env(safe-area-inset-bottom));
+}
+
+.dark .art-home {
+  --art-paper: color-mix(in srgb, var(--background) 36%, black);
+}
+
+[data-home-transparent] .art-home {
+  --art-ink: var(--foreground);
+  --art-paper: var(--background);
+}
+
+.art-home-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pinch-zoom;
+  mask-image: linear-gradient(to bottom, #0004, #0008 3.5rem, #000 7rem);
+}
+
+.art-home-copy {
+  position: relative;
+  width: fit-content;
+  max-width: min(62vw, 55rem);
+  pointer-events: none;
+}
+
+.art-home-copy h1 {
+  margin: 0;
+  font-size: clamp(2.1rem, 4.1vw, 4.1rem);
+  font-weight: 680;
+  line-height: 1.09;
+  letter-spacing: -0.047em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.art-home-copy h1 span {
+  display: inline-block;
+  max-width: 100%;
+  word-break: keep-all;
+}
+
+.art-home-copy p {
+  margin-block-start: 1.35rem;
+  color: color-mix(in srgb, var(--art-ink) 77%, transparent);
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+}
+
+.art-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-start: 2rem;
+}
+
+.art-home-actions a {
+  pointer-events: auto;
+  height: auto;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.625rem 1.15rem;
+  gap: 0.65rem;
+  border-radius: 100vmax;
+  white-space: normal;
+}
+
+.art-home-actions .home-action-primary {
+  color: var(--art-paper);
+  background-color: var(--art-ink);
+}
+
+.art-home-actions .home-action-secondary {
+  color: var(--art-ink);
+  background-color: transparent;
+  border-color: color-mix(in srgb, var(--art-ink) 35%, transparent);
+}
+
+.art-home-actions a:hover {
+  background-color: color-mix(in srgb, var(--art-ink) 14%, var(--art-paper));
+  color: var(--art-ink);
+  border-color: var(--art-ink);
+}
+
+@media (max-width: 640px) {
+  .art-home {
+    padding-inline: clamp(1.5rem, 8vw, 3rem);
+  }
+
+  .art-home-copy {
+    max-width: 100%;
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .art-home {
+    padding-block: 4rem 1rem;
+  }
+  .art-home-copy p,
+  .art-home-actions {
+    margin-block-start: 0.75rem;
+  }
+}

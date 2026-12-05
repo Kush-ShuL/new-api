@@ -16,11 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Link } from '@tanstack/react-router'
 import {
   ArrowDown,
-  ArrowUpRight,
-  Boxes,
   Orbit,
   Pause,
   Play,
@@ -39,6 +36,7 @@ import {
 } from '@/components/ui/popover'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
+import { HomeActions } from './home-actions'
 import type { SolarBackgroundHandle } from './solar-background'
 
 import '@/styles/solar-home.css'
@@ -56,7 +54,11 @@ const BODY_NAMES = [
   'Neptune',
 ] as const
 
-export function SolarHero(props: { isAuthenticated: boolean }) {
+export function SolarHero(props: {
+  isAuthenticated: boolean
+  transparent?: boolean
+  glass?: boolean
+}) {
   const { t } = useTranslation()
   const { systemName } = useSystemConfig()
   const scene = useRef<SolarBackgroundHandle>(null)
@@ -69,17 +71,21 @@ export function SolarHero(props: { isAuthenticated: boolean }) {
   const onUnavailable = useCallback(() => setUnavailable(true), [])
   return (
     <section className='solar-hero' aria-label={t('Solar system')}>
-      <img
-        className='solar-sky'
-        src='/textures/solar-system/galaxy.jpg'
-        alt=''
-        aria-hidden='true'
-      />
+      {!props.transparent && (
+        <img
+          className='solar-sky'
+          src='/textures/solar-system/galaxy.jpg'
+          alt=''
+          aria-hidden='true'
+        />
+      )}
+      {props.glass && <div className='home-scene-glass' aria-hidden='true' />}
       <div className='solar-stage' data-ready={ready || undefined}>
         <Suspense fallback={null}>
           <SolarBackground
             ref={scene}
             paused={paused}
+            showSky={!props.transparent && !props.glass}
             selectedBody={selectedBody}
             onReady={onReady}
             onUnavailable={onUnavailable}
@@ -92,23 +98,7 @@ export function SolarHero(props: { isAuthenticated: boolean }) {
         <p>{t('Every model. One connection.')}</p>
       </div>
       <div className='solar-actions'>
-        <Button
-          render={
-            <Link to={props.isAuthenticated ? '/playground' : '/sign-in'} />
-          }
-          className='solar-action-primary'
-        >
-          {t('Open playground')}
-          <ArrowUpRight aria-hidden='true' />
-        </Button>
-        <Button
-          render={<Link to='/pricing' />}
-          variant='outline'
-          className='solar-action-secondary'
-        >
-          {t('Explore models')}
-          <Boxes aria-hidden='true' />
-        </Button>
+        <HomeActions isAuthenticated={props.isAuthenticated} />
       </div>
       <div
         className='solar-view-controls'
