@@ -183,7 +183,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 [data-home-style='refraction'] .art-home-copy h1 {
-  font-size: clamp(1.35rem, 6.1vw, 5.5rem);
+  font-size: clamp(1.125rem, 5.6vw, 4.875rem);
   line-height: 1.04;
   font-weight: 800;
 }
