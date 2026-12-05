@@ -36,7 +36,6 @@ export default function ArtHome({
   const { t } = useTranslation()
   const siteName =
     useSystemConfigStore((state) => state.config.systemName) || 'New API'
-  const titleBreak = siteName.search(/[·・|]/u) + 1
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (canvas.current && style !== 'refraction') {
@@ -54,17 +53,10 @@ export default function ArtHome({
         <canvas ref={canvas} className='art-home-canvas' aria-hidden='true' />
       )}
       <div className='art-home-copy'>
-        <h1 aria-label={siteName}>
-          {titleBreak > 0 && (
-            <span>
-              {siteName.slice(
-                0,
-                style === 'refraction' ? titleBreak - 1 : titleBreak
-              )}
-            </span>
-          )}
-          <span>{siteName.slice(titleBreak)}</span>
-        </h1>
+        {style === 'refraction' && (
+          <p className='art-home-label'>{t('Unified model gateway')}</p>
+        )}
+        <h1>{siteName}</h1>
         <p>{t('Every model. One connection.')}</p>
         <div className='art-home-actions'>
           <HomeActions isAuthenticated={isAuthenticated} />

@@ -119,13 +119,7 @@ For commercial licensing, please contact support@quantumnous.com
   text-wrap: balance;
 }
 
-.art-home-copy h1 span {
-  display: inline-block;
-  max-width: 100%;
-  word-break: keep-all;
-}
-
-.art-home-copy p {
+.art-home-copy h1 + p {
   margin-block-start: 1.35rem;
   color: color-mix(in srgb, var(--art-ink) 77%, transparent);
   font-size: clamp(1rem, 1.35vw, 1.25rem);
@@ -189,24 +183,20 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 [data-home-style='refraction'] .art-home-copy h1 {
-  display: grid;
-  gap: 0.55rem;
-  font-size: clamp(2.2rem, 7.5vw, 6.7rem);
+  font-size: clamp(1.35rem, 6.1vw, 5.5rem);
   line-height: 1.04;
   font-weight: 800;
 }
 
-[data-home-style='refraction']
-  .art-home-copy
-  h1
-  span:first-child:not(:last-child) {
+.art-home-label {
+  margin: 0 0 0.55rem;
   font-size: clamp(1rem, 1.65vw, 1.4rem);
   line-height: 1.35;
   font-weight: 550;
   letter-spacing: 0.025em;
 }
 
-[data-home-style='refraction'] .art-home-copy p {
+[data-home-style='refraction'] .art-home-copy h1 + p {
   margin-block-start: 0.95rem;
 }
 
@@ -229,7 +219,7 @@ For commercial licensing, please contact support@quantumnous.com
   .art-home {
     padding-block: 4rem 1rem;
   }
-  .art-home-copy p,
+  .art-home-copy h1 + p,
   .art-home-actions {
     margin-block-start: 0.75rem;
   }
