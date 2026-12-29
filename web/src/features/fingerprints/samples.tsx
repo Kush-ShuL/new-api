@@ -45,12 +45,13 @@ export function SampleCard(props: {
   sample: Sample
   index: number
   busy: boolean
-  retry: () => void
+  retry: () => void | Promise<unknown>
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const number = (v: number) => formatNumber(v, locale)
   const [offset, setOffset] = useState(0)
+  const [retrying, setRetrying] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const follow = useRef(true)
   const s = props.sample
@@ -78,7 +79,7 @@ export function SampleCard(props: {
         </span>
       </div>
       <p
-        className='h-28 overflow-y-auto text-sm leading-relaxed break-words whitespace-pre-wrap select-text'
+        className='h-28 grow-2 overflow-y-auto text-sm leading-relaxed break-words whitespace-pre-wrap select-text'
         tabIndex={0}
         dir='auto'
       >
@@ -91,11 +92,18 @@ export function SampleCard(props: {
             <Button
               size='sm'
               variant='outline'
-              disabled={props.busy}
-              onClick={() => {
+              disabled={props.busy || retrying}
+              onClick={async () => {
                 setOffset(0)
                 follow.current = true
-                props.retry()
+                setRetrying(true)
+                try {
+                  await props.retry()
+                } catch {
+                  // The API client shows the server error.
+                } finally {
+                  setRetrying(false)
+                }
               }}
             >
               <RefreshCw />
@@ -121,7 +129,7 @@ export function SampleCard(props: {
         aria-label={`${t('Output')} ${label}`}
         readOnly
         value={visible}
-        className='bg-background/25 field-sizing-fixed h-[clamp(9rem,24dvh,19rem)] resize-none rounded-xl leading-relaxed tabular-nums'
+        className='bg-background/25 field-sizing-fixed h-36 max-h-none grow-3 resize-none rounded-xl leading-relaxed tabular-nums'
         onScroll={(e) => {
           const el = e.currentTarget
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24
@@ -243,7 +251,11 @@ export function Samples(props: {
   choices: Choice[]
   run: Run
   busy: boolean
-  retry: (target: Target, index: number, sourceId: string) => void
+  retry: (
+    target: Target,
+    index: number,
+    sourceId: string
+  ) => void | Promise<unknown>
 }) {
   const [chosen, setChosen] = useState('')
   const { task_id: id, payload } = props.run
@@ -251,6 +263,7 @@ export function Samples(props: {
   const frames = useProbeStream(id, active)
   const first = payload.targets[0]
   const targets = payload.retry && frames.length ? frames : payload.targets
+  const activeTarget = payload.retry ? first : (frames.at(-1) ?? first)
   const current =
     targets.find((f) => targetKey(f) === chosen) ?? frames.at(-1) ?? first
   const frame = frames.find((f) => targetKey(f) === targetKey(current))
@@ -261,7 +274,7 @@ export function Samples(props: {
       ? payload.retry.index
       : undefined
   return (
-    <div className='space-y-3'>
+    <div className='flex min-w-0 flex-auto flex-col gap-3'>
       <div className='flex flex-wrap gap-2'>
         {targets.map((f) => {
           const choice = props.choices.find(
@@ -287,7 +300,7 @@ export function Samples(props: {
           )
         })}
       </div>
-      <div className='grid min-w-0 gap-3 md:grid-cols-3'>
+      <div className='grid min-w-0 flex-auto gap-3 md:grid-cols-3'>
         {slots.map((slot, i) => {
           const previous = frame?.samples[i]
           const sample =
@@ -303,7 +316,10 @@ export function Samples(props: {
               key={targetKey(current) + slot}
               sample={sample}
               index={i}
-              busy={props.busy || active}
+              busy={
+                props.busy ||
+                (active && targetKey(current) !== targetKey(activeTarget))
+              }
               retry={() => props.retry(current, i, frame?.sourceId ?? id)}
             />
           )

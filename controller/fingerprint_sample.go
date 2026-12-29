@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	lmfpd "github.com/Ikaleio/dubias/sdk/go"
@@ -23,7 +22,9 @@ type fingerprintProbe struct {
 }
 
 func setFingerprintChallenge(request dto.Request, prompt string, options fingerprintOptions) error {
-	limit := uint(4096)
+	if options.Tier == "default" {
+		options.Tier = ""
+	}
 	switch req := request.(type) {
 	case *dto.OpenAIResponsesRequest:
 		input, err := common.Marshal([]map[string]string{{"role": "user", "content": prompt}})
@@ -32,13 +33,20 @@ func setFingerprintChallenge(request dto.Request, prompt string, options fingerp
 		}
 		req.Input = input
 		req.Store = common.RawMessage("false")
-		req.MaxOutputTokens = &limit
+		req.MaxOutputTokens = nil
 		req.ServiceTier = options.Tier
 		if options.Effort != "" {
 			req.Reasoning = &dto.Reasoning{Effort: options.Effort}
 		}
 	case *dto.GeneralOpenAIRequest:
 		req.ReasoningEffort = options.Effort
+		name := strings.ToLower(req.Model)
+		if name == "deepseek-flash" || strings.HasPrefix(name, "deepseek-v4-") {
+			if options.Effort == "" || options.Effort == "none" {
+				req.THINKING = common.RawMessage(`{"type":"disabled"}`)
+				req.ReasoningEffort = ""
+			}
+		}
 		if options.Tier != "" {
 			tier, err := common.Marshal(options.Tier)
 			if err != nil {
@@ -47,11 +55,10 @@ func setFingerprintChallenge(request dto.Request, prompt string, options fingerp
 			req.ServiceTier = tier
 		}
 		req.Messages = []dto.Message{{Role: "user", Content: prompt}}
-		req.MaxTokens = &limit
-		if dto.IsOpenAIReasoningOModel(req.Model) {
-			req.MaxTokens = nil
-			req.MaxCompletionTokens = &limit
-		}
+		// The channel tester normally sets a tiny limit for its "hi" request.
+		// Dubias leaves the completion budget to the model, including reasoning.
+		req.MaxTokens = nil
+		req.MaxCompletionTokens = nil
 	case *dto.ClaudeRequest:
 		req.ServiceTier = options.Tier
 		if options.Effort == "none" {
@@ -65,10 +72,11 @@ func setFingerprintChallenge(request dto.Request, prompt string, options fingerp
 			req.OutputConfig = effort
 		}
 		req.Messages = []dto.ClaudeMessage{{Role: "user", Content: prompt}}
-		req.MaxTokens = &limit
+		// Messages requires max_tokens; use the Dubias request budget.
+		req.MaxTokens = new(uint(8192))
 	case *dto.GeminiChatRequest:
 		req.Contents = []dto.GeminiChatContent{{Role: "user", Parts: []dto.GeminiPart{{Text: prompt}}}}
-		req.GenerationConfig.MaxOutputTokens = &limit
+		req.GenerationConfig.MaxOutputTokens = nil
 		if options.Effort == "none" {
 			req.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{ThinkingBudget: new(int)}
 		} else if options.Effort != "" {
@@ -258,27 +266,37 @@ func prepareFingerprintSamples(plan fingerprintPlan) ([]fingerprintSample, error
 	return samples, nil
 }
 
-func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, live *fingerprintStream, samples []fingerprintSample, advance func()) {
+func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, live *fingerprintStream, samples []fingerprintSample, advance func(int)) {
 	live.publish(r.fingerprintTarget, samples)
 	type change struct {
 		index  int
 		sample fingerprintSample
 	}
 	updates := make(chan change, 6)
-	var wg sync.WaitGroup
-	for i, s := range samples {
-		if s.Status != "queued" {
-			advance()
-			continue
-		}
-		wg.Go(func() { r.probe(ctx, userID, live.options, s, func(v fingerprintSample) { updates <- change{i, v} }) })
+	active := 0
+	start := func(i int) {
+		active++
+		sample := samples[i]
+		go r.probe(ctx, userID, live.options, sample, func(v fingerprintSample) { updates <- change{i, v} })
 	}
-	go func() { wg.Wait(); close(updates) }()
-	for change := range updates {
-		samples[change.index] = change.sample
-		live.publish(r.fingerprintTarget, samples)
-		if change.sample.Status == "complete" || change.sample.Status == "failed" {
-			advance()
+	for i, s := range samples {
+		if s.Status == "queued" {
+			start(i)
+		}
+	}
+	for active > 0 || !live.sealIfIdle() {
+		select {
+		case i := <-live.retries:
+			samples[i] = resetFingerprintSample(samples[i])
+			live.publish(r.fingerprintTarget, samples)
+			start(i)
+		case change := <-updates:
+			samples[change.index] = change.sample
+			live.publish(r.fingerprintTarget, samples)
+			if change.sample.Status == "complete" || change.sample.Status == "failed" {
+				active--
+				advance(3 - active)
+			}
 		}
 	}
 	outputs := make([]lmfpd.Output, 0, len(samples))

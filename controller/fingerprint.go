@@ -234,8 +234,14 @@ func RunFingerprints(c *gin.Context) {
 	}
 	if plan.Retry != nil {
 		source := getFingerprintStream(plan.Retry.TaskID)
-		if source != nil {
-			plan.Options = source.options
+		if source == nil {
+			common.ApiErrorMsg(c, "Sample expired. Run a new test.")
+			return
+		}
+		plan.Options = source.options
+		if source.queueRetry(plan.Targets[0], plan.Retry.Index, false) {
+			common.ApiSuccess(c, plan.Retry.TaskID)
+			return
 		}
 	}
 	if plan.Retry != nil && retrySamples(plan) == nil {
@@ -248,6 +254,18 @@ func RunFingerprints(c *gin.Context) {
 		return
 	}
 	if !created {
+		// Two clicks can both refer to the completed parent before the first
+		// response reaches the browser. Join that retry, never a different run.
+		var active fingerprintPlan
+		if plan.Retry != nil && task.DecodePayload(&active) == nil && active.Retry != nil &&
+			active.Retry.TaskID == plan.Retry.TaskID && active.Retry.Index != plan.Retry.Index &&
+			slices.Equal(active.Targets, plan.Targets) {
+			live := newFingerprintStream(task.TaskID, active.Options)
+			if live.queueRetry(plan.Targets[0], plan.Retry.Index, true) {
+				common.ApiSuccess(c, task.TaskID)
+				return
+			}
+		}
 		common.ApiErrorMsg(c, "Fingerprint test already running")
 		return
 	}
@@ -335,8 +353,8 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 					return
 				}
 			}
-			report.sample(ctx, detector, userID, live, samples, func() {
-				batch.Completed++
+			report.sample(ctx, detector, userID, live, samples, func(completed int) {
+				batch.Completed = len(batch.Reports)*3 + completed
 				_ = model.UpdateSystemTaskState(task.TaskID, runner, batch)
 			})
 		}

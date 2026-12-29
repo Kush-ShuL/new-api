@@ -192,12 +192,10 @@ it('keeps the same three textareas and both successful outputs during retry', as
     first_token_ms: 1,
     speed: 2,
   }))
-  const get = vi
-    .spyOn(api, 'get')
-    .mockResolvedValue({
-      status: 200,
-      data: { frames: [{ ...target, samples }], version: 3, done: true },
-    })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    status: 200,
+    data: { frames: [{ ...target, samples }], version: 3, done: true },
+  })
   const retry = vi.fn()
   try {
     const { rerender } = render(
@@ -247,6 +245,63 @@ it('keeps the same three textareas and both successful outputs during retry', as
       />
     )
     expect(await screen.findByDisplayValue('24')).toBe(fields[1])
+  } finally {
+    get.mockRestore()
+  }
+})
+it('allows a second failed slot to retry while another is streaming', async () => {
+  const target = { model: 'example', channel_id: 2 }
+  const run = {
+    task_id: 'batch',
+    payload: { targets: [target], hours: 0 },
+    status: 'failed',
+    state: null,
+    result: null,
+    error: '',
+  }
+  const samples = ['failed', 'failed', 'complete'].map((status) => ({
+    text: '42',
+    prompt: 'Pick numbers',
+    expected: 300,
+    status,
+    count: 1,
+    first_token_ms: 1,
+    speed: 2,
+  }))
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({
+      status: 200,
+      data: { frames: [{ ...target, samples }], version: 3, done: true },
+    })
+  const retry = vi.fn()
+  try {
+    const { rerender } = render(
+      <Samples choices={[]} busy={false} run={run} retry={retry} />
+    )
+    const buttons = await screen.findAllByRole('button', { name: 'Retry' })
+    fireEvent.click(buttons[0])
+    rerender(
+      <Samples
+        choices={[]}
+        busy={false}
+        run={{
+          ...run,
+          task_id: '',
+          status: 'pending',
+          payload: { ...run.payload, retry: { task_id: 'batch', index: 0 } },
+        }}
+        retry={retry}
+      />
+    )
+    const second = screen.getByRole('button', { name: 'Retry' })
+    expect(second).toBeEnabled()
+    fireEvent.click(second)
+    expect(retry).toHaveBeenLastCalledWith(
+      expect.objectContaining(target),
+      1,
+      'batch'
+    )
   } finally {
     get.mockRestore()
   }

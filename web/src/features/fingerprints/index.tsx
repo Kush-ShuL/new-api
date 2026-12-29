@@ -107,7 +107,7 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
   const action = useMutation({
     mutationFn: submitPlan,
     onMutate: ({ action, plan }) => {
-      if (action === 'run') {
+      if (action === 'run' && !plan.retry) {
         setView({
           task_id: '',
           payload: plan,
@@ -120,12 +120,24 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
       return { previous: view }
     },
     onError: (_, v, context) => {
-      if (v.action === 'run') setView(context?.previous)
+      if (v.action === 'run' && !v.plan.retry) setView(context?.previous)
     },
     onSuccess: async (result, v) => {
       if (v.action === 'run') {
         submitted.current = result.data
-        setView((v) => (v ? { ...v, task_id: result.data } : v))
+        setView((previous) => {
+          if (previous === null || previous?.task_id === result.data) {
+            return previous
+          }
+          return {
+            task_id: result.data,
+            payload: v.plan,
+            status: 'pending',
+            state: null,
+            result: null,
+            error: '',
+          }
+        })
       } else toast.success(t('Schedule saved'))
       await query.refetch()
     },
@@ -231,9 +243,9 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
                 <Samples
                   run={current}
                   choices={choices}
-                  busy={busy || action.isPending}
+                  busy={busy && runs[0].task_id !== current.task_id}
                   retry={({ channel_id, model }, index, sourceId) =>
-                    action.mutate({
+                    action.mutateAsync({
                       action: 'run',
                       plan: {
                         hours: 0,

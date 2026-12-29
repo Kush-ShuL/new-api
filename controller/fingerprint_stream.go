@@ -58,6 +58,9 @@ type fingerprintStream struct {
 	frames  []fingerprintFrame
 	version int
 	done    bool
+	retries chan int
+	pending [3]bool
+	sealed  bool
 }
 
 // Keep only recent, server-generated samples. Neither prompts nor model
@@ -71,7 +74,10 @@ var fingerprintStreams = struct {
 func newFingerprintStream(id string, options fingerprintOptions) *fingerprintStream {
 	fingerprintStreams.Lock()
 	defer fingerprintStreams.Unlock()
-	s := &fingerprintStream{options: options}
+	if stream := fingerprintStreams.entries[id]; stream != nil {
+		return stream
+	}
+	s := &fingerprintStream{options: options, retries: make(chan int, 3)}
 	fingerprintStreams.entries[id] = s
 	fingerprintStreams.ids = append(fingerprintStreams.ids, id)
 	if len(fingerprintStreams.ids) > 40 {
@@ -103,12 +109,59 @@ func (s *fingerprintStream) publish(target fingerprintTarget, samples []fingerpr
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	frame := fingerprintFrame{target, slices.Clone(samples)}
+	for i, queued := range s.pending {
+		if queued {
+			frame.Samples[i] = resetFingerprintSample(samples[i])
+			if samples[i].Status == "queued" {
+				s.pending[i] = false
+			}
+		}
+	}
 	if len(s.frames) > 0 && s.frames[len(s.frames)-1].fingerprintTarget == target {
 		s.frames[len(s.frames)-1] = frame
 	} else {
+		s.sealed = false
 		s.frames = append(s.frames, frame)
 	}
 	s.version++
+}
+
+func resetFingerprintSample(old fingerprintSample) fingerprintSample {
+	return fingerprintSample{Prompt: old.Prompt, Expected: old.Expected, Status: "queued"}
+}
+
+// A retry can arrive before the runner publishes its first frame. In that
+// case the caller has already checked the failed slot in the parent frame.
+func (s *fingerprintStream) queueRetry(target fingerprintTarget, index int, fromParent bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done || s.sealed || s.pending[index] {
+		return false
+	}
+	if len(s.frames) == 0 {
+		if !fromParent {
+			return false
+		}
+	} else {
+		frame := &s.frames[len(s.frames)-1]
+		if frame.fingerprintTarget != target || frame.Samples[index].Status != "failed" {
+			return false
+		}
+		frame.Samples = slices.Clone(frame.Samples)
+		frame.Samples[index] = resetFingerprintSample(frame.Samples[index])
+		s.version++
+	}
+	s.pending[index] = true
+	s.retries <- index
+	return true
+}
+
+// Closing admission and checking the queue must be atomic with queueRetry.
+func (s *fingerprintStream) sealIfIdle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sealed = len(s.retries) == 0
+	return s.sealed
 }
 func (s *fingerprintStream) snapshot() ([]fingerprintFrame, int, bool) {
 	s.mu.Lock()
@@ -130,8 +183,7 @@ func retrySamples(plan fingerprintPlan) []fingerprintSample {
 			continue
 		}
 		samples := slices.Clone(f.Samples)
-		old := samples[plan.Retry.Index]
-		samples[plan.Retry.Index] = fingerprintSample{Prompt: old.Prompt, Expected: old.Expected, Status: "queued"}
+		samples[plan.Retry.Index] = resetFingerprintSample(samples[plan.Retry.Index])
 		return samples
 	}
 	return nil

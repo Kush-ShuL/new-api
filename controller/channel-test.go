@@ -464,7 +464,7 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 		}
 	}
 	jsonData, err := common.Marshal(convertedRequest)
-	if err == nil && probe != nil && probe.options.Tier != "" {
+	if err == nil && probe != nil && probe.options.Tier != "" && probe.options.Tier != "default" {
 		if _, ok := convertedRequest.(*dto.GeminiChatRequest); ok {
 			jsonData, err = ojson.SetBytes(jsonData, "service_tier", probe.options.Tier)
 		}

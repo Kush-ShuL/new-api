@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	lmfpd "github.com/Ikaleio/dubias/sdk/go"
 	"github.com/QuantumNous/new-api/common"
@@ -79,6 +81,26 @@ func convertChatCompatibilityRequest(t *testing.T, request *dto.GeneralOpenAIReq
 	encoded, err := common.Marshal(converted)
 	require.NoError(t, err)
 	return encoded
+}
+
+func TestFingerprintRequestBudget(t *testing.T) {
+	for _, format := range []constant.EndpointType{constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse, constant.EndpointTypeGemini, constant.EndpointTypeAnthropic} {
+		request := buildTestRequest("deepseek-flash", string(format), &model.Channel{}, true)
+		require.NoError(t, setFingerprintChallenge(request, "Pick numbers", fingerprintOptions{}))
+		switch req := request.(type) {
+		case *dto.GeneralOpenAIRequest:
+			assert.Nil(t, req.MaxTokens)
+			assert.Nil(t, req.MaxCompletionTokens)
+			assert.JSONEq(t, `{"type":"disabled"}`, string(req.THINKING))
+		case *dto.OpenAIResponsesRequest:
+			assert.Nil(t, req.MaxOutputTokens)
+		case *dto.GeminiChatRequest:
+			assert.Nil(t, req.GenerationConfig.MaxOutputTokens)
+		case *dto.ClaudeRequest:
+			require.NotNil(t, req.MaxTokens)
+			assert.Equal(t, uint(8192), *req.MaxTokens)
+		}
+	}
 }
 
 func TestFingerprintConsistency(t *testing.T) {
@@ -175,11 +197,23 @@ func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
 	fetch.AllowedPorts = []string{"1-65535"}
 	service.InitHttpClient()
 	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"gpt-4o-mini":1}`))
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var body dto.GeneralOpenAIRequest
 		assert.NoError(t, common.DecodeJson(req.Body, &body))
 		assert.NotEmpty(t, body.Messages)
 		assert.Contains(t, fmt.Sprint(body.Messages), "355")
+		assert.Nil(t, body.MaxTokens)
+		assert.Nil(t, body.MaxCompletionTokens)
+		if strings.Contains(fmt.Sprint(body.Messages), "retry") {
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-req.Context().Done():
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		for i := range 400 {
 			// Alternate low and high picks to exercise the ranked path as
@@ -197,7 +231,7 @@ func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
 	live := &fingerprintStream{}
 	samples, err := prepareFingerprintSamples(fingerprintPlan{})
 	require.NoError(t, err)
-	report.sample(t.Context(), detector, userID, live, samples, func() { completed++ })
+	report.sample(t.Context(), detector, userID, live, samples, func(n int) { completed = n })
 	frames, _, _ := live.snapshot()
 	require.Len(t, frames, 1)
 	require.Len(t, frames[0].Samples, 3)
@@ -211,6 +245,34 @@ func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
 	assert.Equal(t, 3, report.Used)
 	assert.Greater(t, report.Numbers, 600)
 	assert.NotEmpty(t, report.Matches)
+	t.Run("failed slots can run concurrently", func(t *testing.T) {
+		live := newFingerprintStream(t.Name(), fingerprintOptions{})
+		retry := []fingerprintSample{{Prompt: "retry 355", Expected: 300, Status: "queued"}, {Prompt: "retry 355", Expected: 300, Status: "failed"}, frames[0].Samples[2]}
+		finished := make(chan struct{})
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		go func() {
+			defer close(finished)
+			report.sample(ctx, detector, userID, live, retry, func(int) {})
+		}()
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("first retry did not start")
+		}
+		require.True(t, live.queueRetry(report.fingerprintTarget, 1, false))
+		assert.False(t, live.queueRetry(report.fingerprintTarget, 1, false))
+		assert.False(t, live.queueRetry(report.fingerprintTarget, 2, false))
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("second retry blocked on the first")
+		}
+		close(release)
+		<-finished
+		assert.Equal(t, 3, report.Used)
+		assert.Equal(t, frames[0].Samples[2], retry[2])
+	})
 }
 
 func TestChannelTestOpenAIChatCompatibility(t *testing.T) {
