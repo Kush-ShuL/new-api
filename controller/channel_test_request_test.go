@@ -114,6 +114,32 @@ func TestFingerprintStreamContent(t *testing.T) {
 	}
 }
 
+func TestFingerprintSnapshotBeforeCompletion(t *testing.T) {
+	live := newFingerprintStream(t.Name(), fingerprintOptions{})
+	samples, err := prepareFingerprintSamples(fingerprintPlan{})
+	require.NoError(t, err)
+	live.publish(fingerprintTarget{ChannelID: 2, Model: "sample"}, samples)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Params = gin.Params{{Key: "task_id", Value: t.Name()}}
+	c.Request = httptest.NewRequest(http.MethodGet, "/?snapshot=1", nil)
+	StreamFingerprints(c)
+	var snapshot struct {
+		Frames []fingerprintFrame
+		Done   bool
+	}
+	require.NoError(t, common.DecodeJson(recorder.Body, &snapshot))
+	require.False(t, snapshot.Done)
+	require.Len(t, snapshot.Frames, 1)
+	require.Len(t, snapshot.Frames[0].Samples, 3)
+	for _, v := range snapshot.Frames[0].Samples {
+		assert.NotEmpty(t, v.Prompt)
+		assert.Empty(t, v.Text)
+		assert.Equal(t, "queued", v.Status)
+	}
+	live.finish()
+}
+
 func TestFingerprintRetry(t *testing.T) {
 	target := fingerprintTarget{ChannelID: 1, Model: "example"}
 	live := newFingerprintStream(t.Name(), fingerprintOptions{})
@@ -169,7 +195,9 @@ func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
 	report := fingerprintReport{fingerprintChoice: fingerprintChoice{fingerprintTarget: fingerprintTarget{ch.Id, ch.Models}, Endpoint: constant.EndpointTypeOpenAI}}
 	completed := 0
 	live := &fingerprintStream{}
-	report.sample(t.Context(), detector, userID, live, nil, func() { completed++ })
+	samples, err := prepareFingerprintSamples(fingerprintPlan{})
+	require.NoError(t, err)
+	report.sample(t.Context(), detector, userID, live, samples, func() { completed++ })
 	frames, _, _ := live.snapshot()
 	require.Len(t, frames, 1)
 	require.Len(t, frames[0].Samples, 3)

@@ -88,6 +88,14 @@ func getFingerprintStream(id string) *fingerprintStream {
 func (s *fingerprintStream) finish() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for i, frame := range s.frames {
+		s.frames[i].Samples = slices.Clone(frame.Samples)
+		for j, sample := range frame.Samples {
+			if sample.Status == "queued" || sample.Status == "waiting" || sample.Status == "streaming" {
+				s.frames[i].Samples[j].Status = "failed"
+			}
+		}
+	}
 	s.done = true
 	s.version++
 }
@@ -132,6 +140,17 @@ func retrySamples(plan fingerprintPlan) []fingerprintSample {
 func StreamFingerprints(c *gin.Context) {
 	id := c.Param("task_id")
 	stream := getFingerprintStream(id)
+	c.Header("Cache-Control", "no-cache, no-transform")
+	// A short read also works through proxies that buffer event streams.
+	if c.Query("snapshot") == "1" {
+		if stream == nil {
+			c.Status(http.StatusNoContent)
+			return
+		}
+		frames, version, done := stream.snapshot()
+		c.JSON(http.StatusOK, gin.H{"frames": frames, "version": version, "done": done})
+		return
+	}
 	if stream == nil {
 		task, err := model.GetSystemTaskByTaskID(id)
 		if err != nil || task == nil || task.Type != fingerprintTask {
@@ -144,7 +163,6 @@ func StreamFingerprints(c *gin.Context) {
 		}
 	}
 	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("X-Accel-Buffering", "no")
 	c.Writer.Flush()
 	ticker := time.NewTicker(160 * time.Millisecond)
@@ -161,7 +179,7 @@ func StreamFingerprints(c *gin.Context) {
 		if stream != nil {
 			frames, version, done := stream.snapshot()
 			if version != last {
-				payload, err := common.Marshal(gin.H{"frames": frames, "done": done})
+				payload, err := common.Marshal(gin.H{"frames": frames, "version": version, "done": done})
 				if err != nil {
 					return
 				}

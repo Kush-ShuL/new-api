@@ -72,7 +72,6 @@ type Batch = { bank: string; completed: number; reports: Report[] | null }
 export type Run = {
   task_id: string
   status: string
-  created_at: number
   payload: Plan
   result: Batch | null
   state: Batch | null

@@ -289,6 +289,12 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 	}
 	live := newFingerprintStream(task.TaskID, plan.Options)
 	defer live.finish()
+	samples, err := prepareFingerprintSamples(plan)
+	if err != nil {
+		runErr = err
+		return
+	}
+	live.publish(plan.Targets[0], samples)
 	choices, err := fingerprintChoices()
 	if err != nil {
 		runErr = err
@@ -307,7 +313,7 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 		return
 	}
 	batch.Bank = detector.BuiltAt()
-	for _, target := range plan.Targets {
+	for index, target := range plan.Targets {
 		if ctx.Err() != nil {
 			runErr = ctx.Err()
 			return
@@ -322,15 +328,14 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 			report.Formats = nil
 			report.Icon = ""
 			report.Decision = "failed"
-			var previous []fingerprintSample
-			if plan.Retry != nil {
-				previous = retrySamples(plan)
-				if previous == nil {
-					runErr = errors.New("Sample expired. Run a new test.")
+			if index > 0 {
+				samples, err = prepareFingerprintSamples(plan)
+				if err != nil {
+					runErr = err
 					return
 				}
 			}
-			report.sample(ctx, detector, userID, live, previous, func() {
+			report.sample(ctx, detector, userID, live, samples, func() {
 				batch.Completed++
 				_ = model.UpdateSystemTaskState(task.TaskID, runner, batch)
 			})

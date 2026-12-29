@@ -20,9 +20,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
+import { api } from '@/lib/api'
+
 import { Fingerprints } from '..'
 import { FingerprintOverview } from '../overview'
-import { SampleCard } from '../samples'
+import { SampleCard, Samples } from '../samples'
 
 function page(element: React.ReactNode, key: string, data: unknown) {
   const client = new QueryClient({
@@ -143,4 +145,109 @@ it('clears just the displayed text and allows retrying failed samples', () => {
   expect(screen.getByText('2 / 312')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(retry).toHaveBeenCalledOnce()
+})
+
+it('renders all three slots before the start request returns', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockImplementation(() => new Promise(() => {}))
+  try {
+    page(<Fingerprints mode='manual' />, 'model-fingerprints', {
+      runs: [],
+      schedule: { hours: 0, targets: [] },
+      choices: [
+        {
+          model: 'example',
+          channel: 'First',
+          channel_id: 1,
+          endpoint: 'openai',
+        },
+      ],
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'example / First' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await screen.findAllByRole('textbox')).toHaveLength(3)
+    expect(post).toHaveBeenCalledOnce()
+  } finally {
+    post.mockRestore()
+  }
+})
+
+it('keeps the same three textareas and both successful outputs during retry', async () => {
+  const target = { model: 'example', channel_id: 1 }
+  const run = {
+    task_id: 'first',
+    payload: { targets: [target], hours: 0 },
+    status: 'failed',
+    state: null,
+    result: null,
+    error: '',
+  }
+  const samples = ['12', 'failed', '35'].map((text) => ({
+    text,
+    prompt: 'Pick numbers',
+    expected: 300,
+    status: text === 'failed' ? 'failed' : 'complete',
+    count: 1,
+    first_token_ms: 1,
+    speed: 2,
+  }))
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({
+      status: 200,
+      data: { frames: [{ ...target, samples }], version: 3, done: true },
+    })
+  const retry = vi.fn()
+  try {
+    const { rerender } = render(
+      <Samples choices={[]} busy={false} run={run} retry={retry} />
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(retry).toHaveBeenCalledWith(
+      expect.objectContaining(target),
+      1,
+      'first'
+    )
+    const fields = screen.getAllByRole('textbox')
+    const pending = {
+      ...run,
+      status: 'pending',
+      task_id: '',
+      payload: { ...run.payload, retry: { task_id: 'first', index: 1 } },
+    }
+    rerender(<Samples choices={[]} busy run={pending} retry={retry} />)
+    expect(screen.getAllByRole('textbox')).toHaveLength(3)
+    expect(fields[0]).toHaveValue('12')
+    expect(fields[1]).toHaveValue('')
+    expect(fields[2]).toHaveValue('35')
+    get.mockResolvedValue({
+      status: 200,
+      data: {
+        frames: [
+          {
+            ...target,
+            samples: samples.map((s) =>
+              s.status === 'failed'
+                ? { ...s, status: 'complete', text: '24' }
+                : s
+            ),
+          },
+        ],
+        version: 1,
+        done: true,
+      },
+    })
+    rerender(
+      <Samples
+        choices={[]}
+        busy={false}
+        run={{ ...pending, task_id: 'next', status: 'succeeded' }}
+        retry={retry}
+      />
+    )
+    expect(await screen.findByDisplayValue('24')).toBe(fields[1])
+  } finally {
+    get.mockRestore()
+  }
 })

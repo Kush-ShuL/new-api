@@ -239,16 +239,26 @@ func (r *fingerprintReport) probe(ctx context.Context, userID int, options finge
 	s.Status = "complete"
 }
 
-func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, live *fingerprintStream, samples []fingerprintSample, advance func()) {
-	if samples == nil {
-		challenges, err := lmfpd.GenerateChallenges(3)
-		if err != nil {
-			return
+func prepareFingerprintSamples(plan fingerprintPlan) ([]fingerprintSample, error) {
+	if plan.Retry != nil {
+		samples := retrySamples(plan)
+		if samples == nil {
+			return nil, errors.New("Sample expired. Run a new test.")
 		}
-		for _, c := range challenges {
-			samples = append(samples, fingerprintSample{Prompt: c.Prompt, Expected: c.ExpectedCount, Status: "queued"})
-		}
+		return samples, nil
 	}
+	challenges, err := lmfpd.GenerateChallenges(3)
+	if err != nil {
+		return nil, err
+	}
+	samples := make([]fingerprintSample, len(challenges))
+	for i, c := range challenges {
+		samples[i] = fingerprintSample{Prompt: c.Prompt, Expected: c.ExpectedCount, Status: "queued"}
+	}
+	return samples, nil
+}
+
+func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, live *fingerprintStream, samples []fingerprintSample, advance func()) {
 	live.publish(r.fingerprintTarget, samples)
 	type change struct {
 		index  int

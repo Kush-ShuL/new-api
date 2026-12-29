@@ -21,13 +21,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SSE } from 'sse.js'
 
-import { LoadingState } from '@/components/loading-state'
 import { ModelIdentity } from '@/components/model-identity'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { toIntlLocale } from '@/i18n/languages'
-import { getFreshAuthHeaders } from '@/lib/api'
+import { api, getFreshAuthHeaders } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
 
 import {
@@ -38,6 +37,7 @@ import {
   type Frame,
   type Run,
   type Sample,
+  type Target,
 } from './api'
 import { ModelArt } from './model-art'
 
@@ -82,7 +82,7 @@ export function SampleCard(props: {
         tabIndex={0}
         dir='auto'
       >
-        {s.prompt}
+        {s.prompt || t('Waiting')}
       </p>
       <div className='flex items-center justify-between gap-1'>
         <span className='font-medium'>{t('Output')}</span>
@@ -92,7 +92,11 @@ export function SampleCard(props: {
               size='sm'
               variant='outline'
               disabled={props.busy}
-              onClick={props.retry}
+              onClick={() => {
+                setOffset(0)
+                follow.current = true
+                props.retry()
+              }}
             >
               <RefreshCw />
               {t('Retry')}
@@ -130,7 +134,10 @@ export function SampleCard(props: {
             s.first_token_ms == null ? '—' : `${number(s.first_token_ms)} ms`,
           ],
           [t('Generation speed'), s.speed ? `${number(s.speed)} t/s` : '—'],
-          [t('Number count'), `${number(s.count)} / ${number(s.expected)}`],
+          [
+            t('Number count'),
+            s.expected ? `${number(s.count)} / ${number(s.expected)}` : '—',
+          ],
         ].map(([key, value]) => (
           <div key={key}>
             <dt className='text-muted-foreground text-xs'>{key}</dt>
@@ -142,55 +149,121 @@ export function SampleCard(props: {
   )
 }
 
+type Snapshot = { version: number; frames: Frame[] | null; done: boolean }
+type LiveFrame = Frame & { sourceId: string }
+const blank: Sample = {
+  status: 'queued',
+  text: '',
+  prompt: '',
+  count: 0,
+  first_token_ms: null,
+  speed: 0,
+  expected: 0,
+}
+const slots = ['first', 'second', 'third']
+
+function useProbeStream(id: string, active: boolean) {
+  const [frames, setFrames] = useState<LiveFrame[]>([])
+  useEffect(() => {
+    if (!id) return
+    const url = `${path}/stream/${encodeURIComponent(id)}`
+    const controller = new AbortController()
+    let stream: SSE | undefined
+    let timer: ReturnType<typeof setTimeout>
+    let version = -1
+    let done = false
+    function accept(snapshot: Snapshot) {
+      if (controller.signal.aborted || done || snapshot.version <= version) {
+        return
+      }
+      version = snapshot.version
+      done = snapshot.done
+      const updates = snapshot.frames
+      if (updates?.length) {
+        setFrames((previous) => {
+          const byTarget = new Map(previous.map((f) => [targetKey(f), f]))
+          for (const f of updates) {
+            byTarget.set(targetKey(f), { ...f, sourceId: id })
+          }
+          return [...byTarget.values()]
+        })
+      }
+      if (done) {
+        clearTimeout(timer)
+        stream?.close()
+      }
+    }
+    async function poll() {
+      try {
+        const response = await api.get<Snapshot>(url, {
+          params: { snapshot: 1 },
+          signal: controller.signal,
+          skipErrorHandler: true,
+        })
+        if (response.status === 200) accept(response.data)
+      } catch {
+        // The next snapshot can resume a buffered or interrupted stream.
+      }
+      if (active && !done && !controller.signal.aborted) {
+        clearTimeout(timer)
+        timer = setTimeout(poll, 1000)
+      }
+    }
+    async function connect() {
+      const headers = await getFreshAuthHeaders()
+      if (controller.signal.aborted || done) return
+      stream = new SSE(url, {
+        method: 'GET',
+        headers: { ...headers, Accept: 'text/event-stream' },
+        start: false,
+      })
+      stream.addEventListener('message', (event: MessageEvent<string>) => {
+        accept(JSON.parse(event.data) as Snapshot)
+        if (!done && !controller.signal.aborted) {
+          clearTimeout(timer)
+          timer = setTimeout(poll, 1500)
+        }
+      })
+      stream.stream()
+    }
+    if (active) {
+      timer = setTimeout(poll, 800)
+      void connect().catch(() => undefined)
+    } else void poll()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      stream?.close()
+    }
+  }, [id, active])
+  return frames
+}
+
 export function Samples(props: {
   choices: Choice[]
   run: Run
   busy: boolean
-  retry: (frame: Frame, index: number) => void
+  retry: (target: Target, index: number, sourceId: string) => void
 }) {
-  const { t } = useTranslation()
-  const [frames, setFrames] = useState<Frame[]>([])
   const [chosen, setChosen] = useState('')
-  const id = props.run.task_id
+  const { task_id: id, payload } = props.run
   const active = running(props.run)
-  useEffect(() => {
-    let stopped = false
-    let stream: SSE | undefined
-
-    const connect = async () => {
-      const headers = await getFreshAuthHeaders()
-      if (stopped) return
-      stream = new SSE(`${path}/stream/${encodeURIComponent(id)}`, {
-        method: 'GET',
-        headers: { ...headers, Accept: 'text/event-stream' },
-        start: false,
-        autoReconnect: active,
-        reconnectDelay: 2500,
-        maxRetries: 6,
-      })
-      stream.addEventListener('message', (event: MessageEvent<string>) => {
-        if (stopped) return
-        const data = JSON.parse(event.data) as {
-          frames: Frame[] | null
-          done: boolean
-        }
-        if (data.frames) setFrames(data.frames)
-        if (data.done) stream?.close()
-      })
-      stream.stream()
-    }
-    void connect().catch(() => undefined)
-    return () => {
-      stopped = true
-      stream?.close()
-    }
-  }, [id, active])
-  const current = frames.find((f) => targetKey(f) === chosen) ?? frames.at(-1)
-  if (!current) return active ? <LoadingState message={t('Waiting')} /> : null
+  const frames = useProbeStream(id, active)
+  const first = payload.targets[0]
+  const targets = payload.retry && frames.length ? frames : payload.targets
+  const current =
+    targets.find((f) => targetKey(f) === chosen) ?? frames.at(-1) ?? first
+  const frame = frames.find((f) => targetKey(f) === targetKey(current))
+  const retryIndex =
+    payload.retry &&
+    targetKey(first) === targetKey(current) &&
+    frame?.sourceId !== id
+      ? payload.retry.index
+      : undefined
   return (
     <div className='space-y-3'>
       <div className='flex flex-wrap gap-2'>
-        {frames.map((f) => {
+        {targets.map((f) => {
           const choice = props.choices.find(
             (v) => targetKey(v) === targetKey(f)
           )
@@ -198,7 +271,7 @@ export function Samples(props: {
             <Button
               key={targetKey(f)}
               variant='outline'
-              aria-pressed={f === current}
+              aria-pressed={targetKey(f) === targetKey(current)}
               className='aria-pressed:bg-primary/10 max-w-full'
               onClick={() => setChosen(targetKey(f))}
             >
@@ -214,16 +287,27 @@ export function Samples(props: {
           )
         })}
       </div>
-      <div className='grid min-w-0 gap-3 xl:grid-cols-3'>
-        {current.samples.map((s, i) => (
-          <SampleCard
-            key={`${targetKey(current)}-${s.prompt}`}
-            sample={s}
-            index={i}
-            busy={props.busy || active}
-            retry={() => props.retry(current, i)}
-          />
-        ))}
+      <div className='grid min-w-0 gap-3 md:grid-cols-3'>
+        {slots.map((slot, i) => {
+          const previous = frame?.samples[i]
+          const sample =
+            i === retryIndex && active
+              ? {
+                  ...blank,
+                  prompt: previous?.prompt ?? '',
+                  expected: previous?.expected ?? 0,
+                }
+              : (previous ?? blank)
+          return (
+            <SampleCard
+              key={targetKey(current) + slot}
+              sample={sample}
+              index={i}
+              busy={props.busy || active}
+              retry={() => props.retry(current, i, frame?.sourceId ?? id)}
+            />
+          )
+        })}
       </div>
     </div>
   )
