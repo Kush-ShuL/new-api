@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "平均信頼度",
+    "{{total}} checks": "{{total}} 回",
+    "First token latency": "初回トークン遅延",
+    "Generation speed": "生成速度",
+    "Number count": "数値の個数",
+    "Reasoning effort": "推論強度",
+    "Service tier": "サービスレベル",
+    "Sample expired. Run a new test.": "サンプルの期限が切れました。再度テストしてください。",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "日ごとの検査回数と平均信頼度。信頼度が 90% 以上で一致した場合は緑、不一致は赤、信頼度が低い場合やデータ不足は黄色です。",
     "Model fingerprints": "モデル指紋",
     "Models and channels": "モデルとチャネル",
     "Automatic tests": "自動テスト",

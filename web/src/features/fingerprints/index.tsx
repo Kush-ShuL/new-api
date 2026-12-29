@@ -18,27 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
-  Check,
   CheckCircle2,
   CircleX,
   History,
   Clock3,
-  Fingerprint,
   Play,
-  Plus,
-  RefreshCw,
   Save,
+  ListChecks,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { LoadingState } from '@/components/loading-state'
-import { ModelIdentity } from '@/components/model-identity'
-import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
@@ -50,11 +44,23 @@ import {
 } from '@/components/ui/select'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber, formatPercent, formatTimestamp } from '@/lib/format'
-import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
-import { fetchDashboard, running, submitPlan, targetKey, type Run } from './api'
+import {
+  fetchDashboard,
+  running,
+  submitPlan,
+  targetKey,
+  verdictOf,
+  type Run,
+} from './api'
+import { celebrate } from './celebrate'
+import { ModelArtwork, ModelArt } from './model-art'
+import { ModelList } from './model-list'
+import { loadOptions } from './options'
+import { Parameters } from './parameters'
 import { FingerprintResults } from './results'
+import { Samples } from './samples'
 
 export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
   const scheduling = mode === 'schedule'
@@ -62,74 +68,150 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [draft, setDraft] = useState<string[]>()
   const [hours, setHours] = useState<number>()
-  const [past, setPast] = useState('')
+  const [past, setPast] = useState<string>()
+  const [options, setOptions] = useState(loadOptions)
+  const submitted = useRef('')
   const query = useQuery({
     queryKey: ['model-fingerprints'],
     queryFn: fetchDashboard,
-    refetchInterval: (q) => (running(q.state.data?.runs[0]) ? 3000 : 60000),
+    refetchInterval: (q) => (running(q.state.data?.runs[0]) ? 2000 : 60000),
   })
   const data = query.data
+  const runs = data?.runs ?? []
+  const busy = running(runs[0])
+  const current =
+    scheduling || past === ''
+      ? undefined
+      : (runs.find((r) => r.task_id === past) ??
+        (busy || past ? runs[0] : undefined))
+  const batch = current?.result || current?.state
   const schedule = data?.schedule
-  const saved = scheduling ? (schedule?.targets?.map(targetKey) ?? []) : []
+  const saved = scheduling ? (schedule?.targets.map(targetKey) ?? []) : []
   const selected = draft ?? saved
   const period = hours ?? schedule?.hours ?? 0
   const choices = data?.choices ?? []
+  const icons = Object.fromEntries(
+    choices
+      .filter((c) => c.icon)
+      .map((c) => [c.model.toLowerCase(), c.icon ?? ''])
+  )
+  const format = scheduling ? '' : options.format
   const targets = choices
-    .filter((c) => selected.includes(targetKey(c)))
-    .map(({ channel_id, model }) => ({ channel_id, model }))
-  const runs = data?.runs ?? []
-  const current = runs.find((run) => run.task_id === past) ?? runs[0]
-  const busy = running(runs[0])
-  const action = useMutation({
-    mutationFn: submitPlan,
-    onSuccess: async (_, v) => {
-      if (v.action === 'run') setPast('')
-      else toast.success(t('Schedule saved'))
-      await query.refetch()
-    },
-  })
-  const missing = selected.length !== targets.length
-  const invalid = missing || !targets.length || targets.length > 10
-  const options = choices.map((c) => ({
-    label: `${c.model} / ${c.channel}`,
-    value: targetKey(c),
-    icon: c.icon ? getLobeIcon(c.icon, 18) : undefined,
-  }))
-  for (const entry of scheduling ? (schedule?.targets ?? []) : []) {
-    if (!options.some((v) => v.value === targetKey(entry))) {
-      options.push({
-        value: targetKey(entry),
-        label: `${entry.model} / ${t('Unavailable')}`,
-        icon: undefined,
-      })
-    }
-  }
+    .filter(
+      (c) =>
+        selected.includes(targetKey(c)) &&
+        (!format || (c.formats ?? [c.endpoint]).includes(format))
+    )
+    .map(({ model, channel_id }) => ({ model, channel_id }))
+  const invalid = !targets.length || targets.length !== selected.length
+  const dirty =
+    period !== schedule?.hours ||
+    selected.length !== saved.length ||
+    selected.some((k) => !saved.includes(k))
   const periods = [0, 1, 6, 12, 24, 168].map((value) => ({
     value,
     label: value
       ? t('Every {{hours}} hours', { hours: formatNumber(value, locale) })
       : t('Manual only'),
   }))
-  const dirty =
-    period !== schedule?.hours ||
-    selected.length !== saved.length ||
-    selected.some((key) => !saved.includes(key))
-  const activePlan = period ? targets : []
+  const action = useMutation({
+    mutationFn: submitPlan,
+    onSuccess: async (result, v) => {
+      if (v.action === 'run') {
+        submitted.current = result.data
+        setPast(result.data)
+      } else toast.success(t('Schedule saved'))
+      await query.refetch()
+    },
+  })
+  useEffect(() => {
+    if (!current || current.task_id !== submitted.current) return
+    if (
+      batch?.reports?.some(
+        (r) =>
+          r.decision === 'scored' &&
+          verdictOf(r.consistency, r.matches?.[0]?.probability) === 'match'
+      )
+    ) {
+      submitted.current = ''
+      celebrate()
+    }
+  }, [current, batch])
   return (
-    <SectionPageLayout>
+    <SectionPageLayout stackActionsOnMobile>
       <SectionPageLayout.Title>
         {scheduling ? t('Scheduled tests') : t('Manual detection')}
       </SectionPageLayout.Title>
       <SectionPageLayout.Actions>
-        <Button
-          variant='ghost'
-          size='icon'
-          aria-label={t('Refresh')}
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCw className='size-4' />
-        </Button>
+        {scheduling && (
+          <div className='flex items-center gap-2'>
+            <Select
+              items={periods}
+              value={period}
+              onValueChange={(v) => {
+                if (v != null) setHours(v)
+              }}
+            >
+              <SelectTrigger aria-label={t('Automatic tests')}>
+                <Clock3 />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periods.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              disabled={
+                !dirty ||
+                action.isPending ||
+                !!(period && invalid) ||
+                (!period && !schedule?.hours)
+              }
+              onClick={() =>
+                action.mutate({
+                  action: 'schedule',
+                  plan: { hours: period, targets: period ? targets : [] },
+                })
+              }
+            >
+              <Save />
+              {t('Save schedule')}
+            </Button>
+          </div>
+        )}
+        {current && (
+          <Button variant='outline' onClick={() => setPast('')}>
+            <ListChecks />
+            {t('Select models')}
+          </Button>
+        )}
+        {!scheduling && !current && (
+          <div className='flex flex-wrap items-center gap-2'>
+            {runs.length > 0 && (
+              <Button variant='ghost' onClick={() => setPast(runs[0].task_id)}>
+                <History />
+                {t('Test history')}
+              </Button>
+            )}
+            <Parameters value={options} onSave={setOptions} />
+            <Button
+              disabled={invalid || busy || action.isPending}
+              onClick={() =>
+                action.mutate({
+                  action: 'run',
+                  plan: { targets, hours: 0, options },
+                })
+              }
+            >
+              <Play />
+              {t('Start')}
+            </Button>
+          </div>
+        )}
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         {query.isPending && <LoadingState />}
@@ -137,222 +219,70 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
           <ErrorState onRetry={() => void query.refetch()} />
         )}
         {data && (
-          <div className='flex min-h-full min-w-0 flex-col gap-3 sm:gap-4'>
-            <Card data-card-hover='false' className='shrink-0 gap-2 px-4 py-3'>
-              <div
-                className={cn(
-                  'grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]',
-                  scheduling && 'xl:grid-cols-[minmax(0,1fr)_auto_auto]'
-                )}
-              >
-                <div
-                  className={cn(
-                    'flex min-w-0 flex-col gap-1.5',
-                    scheduling && 'sm:col-span-2 xl:col-span-1'
-                  )}
-                >
-                  <div className='flex justify-between gap-2 font-medium'>
-                    {t('Models and channels')}
-                    <span className='text-muted-foreground text-xs'>
-                      {formatNumber(selected.length, locale)}/10
-                    </span>
-                  </div>
-                  <MultiSelect
-                    options={options}
-                    selected={selected}
-                    onChange={(values) => {
-                      if (values.length > 10) {
-                        toast.error(t('Select up to 10 models'))
-                        return
-                      }
-                      setDraft(values)
-                    }}
-                    placeholder={t('Search models or channels')}
-                    maxVisibleChips={3}
+          <ModelArtwork value={icons}>
+            {current ? (
+              <div className='grid min-h-full min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(15rem,19vw,21rem)]'>
+                <div className='flex min-w-0 flex-col gap-4'>
+                  <Samples
+                    key={current.task_id}
+                    run={current}
+                    choices={choices}
+                    busy={busy || action.isPending}
+                    retry={({ channel_id, model }, index) =>
+                      action.mutate({
+                        action: 'run',
+                        plan: {
+                          hours: 0,
+                          targets: [{ channel_id, model }],
+                          options: current.payload.options,
+                          retry: { task_id: current.task_id, index },
+                        },
+                      })
+                    }
                   />
-                </div>
-                {scheduling && (
-                  <div className='flex flex-col gap-1.5'>
-                    <div className='font-medium'>{t('Automatic tests')}</div>
-                    <Select
-                      items={periods}
-                      value={period}
-                      onValueChange={(v) => {
-                        if (v != null) setHours(v)
-                      }}
-                    >
-                      <SelectTrigger
-                        aria-label={t('Automatic tests')}
-                        className='w-full lg:w-44'
-                      >
-                        <Clock3 className='size-4' />
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {periods.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                <div className='flex flex-wrap gap-2'>
-                  {scheduling ? (
-                    <Button
-                      disabled={
-                        !dirty ||
-                        action.isPending ||
-                        Boolean(period && invalid) ||
-                        (!period && !schedule?.hours)
-                      }
-                      onClick={() =>
-                        action.mutate({
-                          action: 'schedule',
-                          plan: { hours: period, targets: activePlan },
-                        })
-                      }
-                    >
-                      <Save />
-                      {t('Save schedule')}
-                    </Button>
-                  ) : (
-                    <Button
-                      disabled={busy || invalid || action.isPending}
-                      onClick={() =>
-                        action.mutate({
-                          action: 'run',
-                          plan: { hours: 0, targets },
-                        })
-                      }
-                    >
-                      <Play />
-                      {t('Run now')}
-                    </Button>
+                  {current.error && (
+                    <ErrorState className='min-h-32' title={t(current.error)} />
+                  )}
+                  {!!batch?.reports?.length && (
+                    <FingerprintResults
+                      key={current.task_id}
+                      reports={batch.reports}
+                      bank={batch.bank}
+                    />
                   )}
                 </div>
-              </div>
-              <p className='text-muted-foreground text-xs'>
-                {missing
-                  ? t('Model or channel unavailable')
-                  : t(
-                      'Three requests per model. The Dubias library downloads on first use.'
-                    )}
-              </p>
-            </Card>
-            {scheduling || runs.length === 0 ? (
-              <Card
-                data-card-hover='false'
-                className='relative isolate flex-1 p-4 sm:p-5'
-              >
-                <Fingerprint
-                  aria-hidden
-                  className='text-primary/10 pointer-events-none absolute -top-16 -right-5 -z-10 size-56 -rotate-12'
-                  strokeWidth={1}
-                />
-                {choices.length === 0 && (
-                  <EmptyState
-                    icon={Fingerprint}
-                    className='min-h-36'
-                    title={t('Model or channel unavailable')}
-                  />
-                )}
-                {choices.length > 0 && (
-                  <>
-                    <div className='space-y-1'>
-                      <h3 className='font-semibold'>
-                        {scheduling
-                          ? t('Models and channels')
-                          : t('No fingerprint tests yet')}
-                      </h3>
-                      <p className='text-muted-foreground'>
-                        {scheduling
-                          ? t('Select the models to test on this schedule.')
-                          : t(
-                              'Select models to compare their matches in the reference library.'
-                            )}
-                      </p>
-                    </div>
-                    <div className='grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'>
-                      {choices.map((choice) => {
-                        const key = targetKey(choice)
-                        const checked = selected.includes(key)
-                        const Mark = checked ? Check : Plus
-                        return (
-                          <Button
-                            key={key}
-                            variant='outline'
-                            className='bg-background/40 aria-pressed:border-primary/60 aria-pressed:bg-primary/10 h-auto min-w-0 justify-between gap-3 px-3 py-3 text-left'
-                            aria-pressed={checked}
-                            disabled={!checked && selected.length >= 10}
-                            onClick={() =>
-                              setDraft(
-                                checked
-                                  ? selected.filter((v) => v !== key)
-                                  : [...selected, key]
-                              )
-                            }
-                          >
-                            <span className='flex min-w-0 flex-col gap-1'>
-                              <ModelIdentity
-                                name={choice.model}
-                                icon={choice.icon}
-                                size={20}
-                                fallbackIcon={<Fingerprint />}
-                              />
-                              <span className='text-muted-foreground truncate text-xs'>
-                                {choice.channel} / {choice.endpoint}
-                              </span>
-                            </span>
-                            <Mark aria-hidden className='shrink-0' />
-                          </Button>
-                        )
-                      })}
-                    </div>
-                  </>
-                )}
-              </Card>
-            ) : (
-              <div className='grid min-w-0 flex-1 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(15rem,20vw,22rem)]'>
-                {current && <RunDetails run={current} />}
                 <TestHistory
                   runs={runs}
                   selected={current}
                   onSelect={setPast}
                 />
               </div>
+            ) : (
+              <div className='flex min-h-full flex-col gap-3'>
+                {selected.length !== targets.length && (
+                  <div className='flex items-center gap-2 text-sm' role='alert'>
+                    {t('Model or channel unavailable')}
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      onClick={() => setDraft(targets.map(targetKey))}
+                    >
+                      {t('Clear')}
+                    </Button>
+                  </div>
+                )}
+                <ModelList
+                  choices={choices}
+                  selected={selected}
+                  onChange={setDraft}
+                  format={format}
+                />
+              </div>
             )}
-          </div>
+          </ModelArtwork>
         )}
       </SectionPageLayout.Content>
     </SectionPageLayout>
-  )
-}
-
-function RunDetails({ run }: { run: Run }) {
-  const { t, i18n } = useTranslation()
-  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const batch = run.result || run.state
-  const reports = batch?.reports ?? []
-  return (
-    <div className='flex min-w-0 flex-col gap-3'>
-      {running(run) && (
-        <Card className='flex-row items-center p-4'>
-          <LoadingState inline size='sm' message={t('Running')} />
-          {formatNumber(batch?.completed ?? 0, locale)} /{' '}
-          {formatNumber(run.payload.targets.length * 3, locale)}
-        </Card>
-      )}
-      {run.error && <ErrorState className='min-h-32' title={t(run.error)} />}
-      {batch && reports.length > 0 && (
-        <FingerprintResults
-          key={run.task_id}
-          reports={reports}
-          bank={batch.bank}
-        />
-      )}
-    </div>
   )
 }
 
@@ -390,6 +320,10 @@ function TestHistory(props: {
                 className='aria-pressed:bg-primary/10 h-auto w-full min-w-0 flex-col items-stretch gap-1.5 rounded-xl p-3 text-left'
               >
                 <span className='flex min-w-0 items-center gap-2'>
+                  <ModelArt
+                    model={run.payload.targets[0]?.model ?? ''}
+                    size={18}
+                  />
                   <span className='truncate'>
                     {run.payload.targets[0]?.model}
                   </span>

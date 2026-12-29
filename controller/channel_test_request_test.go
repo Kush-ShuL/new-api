@@ -93,6 +93,17 @@ func TestFingerprintConsistency(t *testing.T) {
 }
 
 func TestFingerprintStreamContent(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	var output strings.Builder
+	w := &fingerprintWriter{ResponseWriter: c.Writer, body: recorder.Body, onText: func(delta string) { output.WriteString(delta) }}
+	_, _ = w.WriteString("data: {\"type\":\"response.output_text.delta\",\"delta\":\"42 \"}\n\ndata: {")
+	w.Flush()
+	require.Equal(t, "42 ", output.String())
+	_, _ = w.WriteString("\"type\":\"response.output_text.delta\",\"delta\":\"17\"}\n\n")
+	w.Flush()
+	w.Flush()
+	require.Equal(t, "42 17", output.String())
 	for _, stream := range []string{
 		"data: {\"type\":\"response.output_text.delta\",\"delta\":\"42 17\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"42 17\"}}",
 		"data: {\"type\":\"content_block_delta\",\"delta\":{\"thinking\":\"33\"}}\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"42 17\"}}",
@@ -101,6 +112,19 @@ func TestFingerprintStreamContent(t *testing.T) {
 	} {
 		assert.Equal(t, "42 17", fingerprintText([]byte(stream)))
 	}
+}
+
+func TestFingerprintRetry(t *testing.T) {
+	target := fingerprintTarget{ChannelID: 1, Model: "example"}
+	live := newFingerprintStream(t.Name(), fingerprintOptions{})
+	samples := []fingerprintSample{{Status: "complete", Text: "1"}, {Status: "failed", Prompt: "choose", Text: "error", Expected: 312}, {Status: "complete", Text: "3"}}
+	live.publish(target, samples)
+	plan := fingerprintPlan{Targets: []fingerprintTarget{target}, Retry: &fingerprintRetry{TaskID: t.Name(), Index: 1}}
+	require.Nil(t, retrySamples(plan))
+	live.finish()
+	assert.Equal(t, []fingerprintSample{samples[0], {Status: "queued", Prompt: "choose", Expected: 312}, samples[2]}, retrySamples(plan))
+	plan.Retry.Index = 2
+	assert.Nil(t, retrySamples(plan))
 }
 
 func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
@@ -144,7 +168,17 @@ func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
 	require.NoError(t, model.DB.Create(&ch).Error)
 	report := fingerprintReport{fingerprintChoice: fingerprintChoice{fingerprintTarget: fingerprintTarget{ch.Id, ch.Models}, Endpoint: constant.EndpointTypeOpenAI}}
 	completed := 0
-	report.sample(t.Context(), detector, userID, func() { completed++ })
+	live := &fingerprintStream{}
+	report.sample(t.Context(), detector, userID, live, nil, func() { completed++ })
+	frames, _, _ := live.snapshot()
+	require.Len(t, frames, 1)
+	require.Len(t, frames[0].Samples, 3)
+	for _, sample := range frames[0].Samples {
+		assert.NotEmpty(t, sample.Prompt)
+		assert.Equal(t, "complete", sample.Status)
+		assert.Equal(t, 400, sample.Count)
+		assert.NotNil(t, sample.FirstToken)
+	}
 	require.Equal(t, 3, completed)
 	assert.Equal(t, 3, report.Used)
 	assert.Greater(t, report.Numbers, 600)

@@ -53,6 +53,20 @@ html[data-glass-ui] .glass-surface {
   backdrop-filter: blur(var(--glass-blur, 20px)) saturate(120%);
 }
 
+html[data-glass-ui] :is([data-sidebar='menu-button'], [data-sidebar='menu-sub-button']):is(:hover, :active, [data-active]) {
+  background-color: color-mix(in srgb, var(--sidebar-accent) 38%, transparent);
+  color: var(--sidebar-foreground);
+  backdrop-filter: blur(var(--glass-blur, 20px)) saturate(120%);
+}
+
+html[data-glass-ui] :is([data-sidebar='menu-button'], [data-sidebar='menu-sub-button'])[data-active] {
+  background-color: color-mix(in srgb, var(--primary) 21%, transparent);
+}
+
+html[data-glass-ui] [data-sidebar='menu-sub-button'] > svg {
+  color: currentColor;
+}
+
 html[data-glass-ui] [data-slot='data-table-card'][data-state='selected'] {
   background-color: color-mix(
     in srgb,

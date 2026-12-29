@@ -6,15 +6,23 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	lmfpd "github.com/Ikaleio/dubias/sdk/go"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/service"
 )
 
-func setFingerprintChallenge(request dto.Request, prompt string) error {
+type fingerprintProbe struct {
+	options fingerprintOptions
+	prompt  string
+	onText  func(string)
+}
+
+func setFingerprintChallenge(request dto.Request, prompt string, options fingerprintOptions) error {
 	limit := uint(4096)
 	switch req := request.(type) {
 	case *dto.OpenAIResponsesRequest:
@@ -25,7 +33,19 @@ func setFingerprintChallenge(request dto.Request, prompt string) error {
 		req.Input = input
 		req.Store = common.RawMessage("false")
 		req.MaxOutputTokens = &limit
+		req.ServiceTier = options.Tier
+		if options.Effort != "" {
+			req.Reasoning = &dto.Reasoning{Effort: options.Effort}
+		}
 	case *dto.GeneralOpenAIRequest:
+		req.ReasoningEffort = options.Effort
+		if options.Tier != "" {
+			tier, err := common.Marshal(options.Tier)
+			if err != nil {
+				return err
+			}
+			req.ServiceTier = tier
+		}
 		req.Messages = []dto.Message{{Role: "user", Content: prompt}}
 		req.MaxTokens = &limit
 		if dto.IsOpenAIReasoningOModel(req.Model) {
@@ -33,11 +53,27 @@ func setFingerprintChallenge(request dto.Request, prompt string) error {
 			req.MaxCompletionTokens = &limit
 		}
 	case *dto.ClaudeRequest:
+		req.ServiceTier = options.Tier
+		if options.Effort == "none" {
+			req.Thinking = &dto.Thinking{Type: "disabled"}
+		} else if options.Effort != "" {
+			req.Thinking = &dto.Thinking{Type: "adaptive"}
+			effort, err := common.Marshal(map[string]string{"effort": options.Effort})
+			if err != nil {
+				return err
+			}
+			req.OutputConfig = effort
+		}
 		req.Messages = []dto.ClaudeMessage{{Role: "user", Content: prompt}}
 		req.MaxTokens = &limit
 	case *dto.GeminiChatRequest:
 		req.Contents = []dto.GeminiChatContent{{Role: "user", Parts: []dto.GeminiPart{{Text: prompt}}}}
 		req.GenerationConfig.MaxOutputTokens = &limit
+		if options.Effort == "none" {
+			req.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{ThinkingBudget: new(int)}
+		} else if options.Effort != "" {
+			req.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{ThinkingLevel: strings.ToUpper(options.Effort)}
+		}
 	default:
 		return errors.New("unsupported fingerprint endpoint")
 	}
@@ -48,6 +84,34 @@ func setFingerprintChallenge(request dto.Request, prompt string) error {
 // usage, timestamps, or the full response repeated in a terminal SSE event.
 func fingerprintText(body []byte) string {
 	var text strings.Builder
+	if bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) {
+		var reply struct {
+			Output []struct {
+				Type    string
+				Content []struct{ Type, Text string }
+			}
+			Content []struct{ Type, Text string }
+		}
+		if common.Unmarshal(body, &reply) == nil {
+			for _, msg := range reply.Output {
+				if msg.Type == "message" {
+					for _, part := range msg.Content {
+						if part.Type == "output_text" {
+							text.WriteString(part.Text)
+						}
+					}
+				}
+			}
+			for _, part := range reply.Content {
+				if part.Type == "text" {
+					text.WriteString(part.Text)
+				}
+			}
+			if text.Len() > 0 {
+				return text.String()
+			}
+		}
+	}
 	for line := range bytes.SplitSeq(body, []byte("\n")) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
@@ -112,46 +176,127 @@ func fingerprintText(body []byte) string {
 	return text.String()
 }
 
-func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, advance func()) {
-	challenges, err := lmfpd.GenerateChallenges(3)
-	if err != nil {
+func (r *fingerprintReport) probe(ctx context.Context, userID int, options fingerprintOptions, s fingerprintSample, update func(fingerprintSample)) {
+	defer func() {
+		if recover() != nil {
+			s.Status = "failed"
+		}
+		update(s)
+	}()
+	s.Status = "failed"
+	ch, err := model.GetChannelById(r.ChannelID, true)
+	if err != nil || ch.Status != common.ChannelStatusEnabled || !slices.Contains(ch.GetModels(), r.Model) || !slices.Contains(fingerprintEndpoints(ch, r.Model), r.Endpoint) {
 		return
 	}
-	outputs := make([]lmfpd.Output, 0, 3)
-	for _, challenge := range challenges {
-		if ctx.Err() != nil {
-			return
+	sampleCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	start := time.Now()
+	var first, last, sent time.Time
+	var output strings.Builder
+	measure := func() {
+		s.Text = output.String()
+		s.Count = len(lmfpd.ParseNumbers(s.Text))
+		if seconds := last.Sub(first).Seconds(); seconds > 0 {
+			s.Speed = float64(max(0, service.CountTokenInput(s.Text, r.Model)-1)) / seconds
 		}
-		ch, err := model.GetChannelById(r.ChannelID, true)
-		if err != nil || ch.Status != common.ChannelStatusEnabled || !slices.Contains(ch.GetModels(), r.Model) || fingerprintEndpoint(ch, r.Model) != r.Endpoint {
-			r.Decision = "unavailable"
-			return
-		}
-		sampleCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		result := runChannelProbe(sampleCtx, ch, userID, r.Model, string(r.Endpoint), true, challenge.Prompt)
-		cancel()
-		if result.localErr == nil && result.newAPIError == nil {
-			text := fingerprintText(result.body)
-			outputs = append(outputs, lmfpd.Output{Text: text, ExpectedCount: challenge.ExpectedCount})
-		}
-		advance()
 	}
-	if len(outputs) == 0 {
+	s.Status = "waiting"
+	update(s)
+	probe := &fingerprintProbe{options: options, prompt: s.Prompt, onText: func(delta string) {
+		if output.Len()+len(delta) > 64<<10 {
+			cancel()
+			return
+		}
+		last = time.Now()
+		if first.IsZero() {
+			first = last
+			ms := first.Sub(start).Milliseconds()
+			s.FirstToken = &ms
+			s.Status = "streaming"
+		}
+		output.WriteString(delta)
+		if last.Sub(sent) >= 150*time.Millisecond {
+			sent = last
+			measure()
+			update(s)
+		}
+	}}
+	result := runChannelProbe(sampleCtx, ch, userID, r.Model, string(r.Endpoint), options.streaming(), probe)
+	if output.Len() == 0 && len(result.body) > 0 {
+		text := fingerprintText(result.body)
+		if len(text) <= 64<<10 {
+			output.WriteString(text)
+		}
+	}
+	measure()
+	if !options.streaming() && time.Since(start) > 0 {
+		s.Speed = float64(service.CountTokenInput(s.Text, r.Model)) / time.Since(start).Seconds()
+	}
+	if result.localErr != nil || result.newAPIError != nil || sampleCtx.Err() != nil || s.Count == 0 {
+		s.Status = "failed"
 		return
+	}
+	s.Status = "complete"
+}
+
+func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector, userID int, live *fingerprintStream, samples []fingerprintSample, advance func()) {
+	if samples == nil {
+		challenges, err := lmfpd.GenerateChallenges(3)
+		if err != nil {
+			return
+		}
+		for _, c := range challenges {
+			samples = append(samples, fingerprintSample{Prompt: c.Prompt, Expected: c.ExpectedCount, Status: "queued"})
+		}
+	}
+	live.publish(r.fingerprintTarget, samples)
+	type change struct {
+		index  int
+		sample fingerprintSample
+	}
+	updates := make(chan change, 6)
+	var wg sync.WaitGroup
+	for i, s := range samples {
+		if s.Status != "queued" {
+			advance()
+			continue
+		}
+		wg.Go(func() { r.probe(ctx, userID, live.options, s, func(v fingerprintSample) { updates <- change{i, v} }) })
+	}
+	go func() { wg.Wait(); close(updates) }()
+	for change := range updates {
+		samples[change.index] = change.sample
+		live.publish(r.fingerprintTarget, samples)
+		if change.sample.Status == "complete" || change.sample.Status == "failed" {
+			advance()
+		}
+	}
+	outputs := make([]lmfpd.Output, 0, len(samples))
+	for _, sample := range samples {
+		out := lmfpd.Output{ExpectedCount: sample.Expected}
+		if sample.Status == "complete" {
+			out.Text = sample.Text
+		}
+		outputs = append(outputs, out)
 	}
 	analysis, err := detector.Analyze(outputs, false)
 	if err != nil {
+		r.Decision = "failed"
 		return
 	}
 	r.Decision = analysis.Decision
 	r.Used = analysis.UsedOutputs
 	r.Consistency = matchFingerprint(r.Model, analysis)
 	r.Matches = analysis.Results[:min(5, len(analysis.Results))]
-	for i, diagnostic := range analysis.Diagnostics {
-		if diagnostic.Accepted {
-			r.Numbers += min(diagnostic.ParsedNumbers, outputs[i].ExpectedCount)
+	for i, d := range analysis.Diagnostics {
+		if d.Accepted {
+			r.Numbers += min(d.ParsedNumbers, outputs[i].ExpectedCount)
+		}
+		if !d.Accepted || analysis.Decision == "not_model" {
+			samples[i].Status = "failed"
 		}
 	}
+	live.publish(r.fingerprintTarget, samples)
 }
 
 // Use the full bank before cutting the ranking down to the five displayed

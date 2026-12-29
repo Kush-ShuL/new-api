@@ -193,6 +193,7 @@ function SidebarMenuCollapsible({
           {item.items.map((subItem) => (
             <SidebarMenuSubItem key={subItem.title}>
               <SidebarMenuSubButton
+                className='w-full gap-1.5 px-1.5'
                 isActive={checkIsActive(href, subItem)}
                 render={
                   <Link

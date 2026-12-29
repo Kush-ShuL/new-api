@@ -23,19 +23,39 @@ type fingerprintTarget struct {
 	ChannelID int    `json:"channel_id"`
 	Model     string `json:"model"`
 }
+
+var fingerprintFormats = []constant.EndpointType{constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse, constant.EndpointTypeAnthropic, constant.EndpointTypeGemini}
+
+type fingerprintOptions struct {
+	Format constant.EndpointType `json:"format,omitempty"`
+	Stream *bool                 `json:"stream,omitempty"`
+	Effort string                `json:"effort,omitempty"`
+	Tier   string                `json:"tier,omitempty"`
+}
+
+func (o fingerprintOptions) streaming() bool { return o.Stream == nil || *o.Stream }
+func (o fingerprintOptions) valid() bool {
+	return (o.Format == "" || slices.Contains(fingerprintFormats, o.Format)) &&
+		slices.Contains([]string{"", "none", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Effort) &&
+		slices.Contains([]string{"", "auto", "default", "flex", "priority", "fast", "ultrafast"}, o.Tier)
+}
+
 type fingerprintPlan struct {
+	Options fingerprintOptions  `json:"options"`
+	Retry   *fingerprintRetry   `json:"retry,omitempty"`
 	Targets []fingerprintTarget `json:"targets"`
 	Hours   int                 `json:"hours"`
 }
 
 type fingerprintChoice struct {
+	Formats []constant.EndpointType `json:"formats,omitempty"`
 	fingerprintTarget
 	Channel  string                `json:"channel"`
 	Icon     string                `json:"icon,omitempty"`
 	Endpoint constant.EndpointType `json:"endpoint"`
 }
 
-func fingerprintEndpoint(ch *model.Channel, name string) constant.EndpointType {
+func fingerprintEndpoints(ch *model.Channel, name string) []constant.EndpointType {
 	endpoints := common.GetEndpointTypesByChannelType(ch.Type, name)
 	// The generic OpenAI default is Chat, but a model policy or the channel's
 	// Chat-to-Responses rule can require the Responses endpoint instead.
@@ -49,20 +69,21 @@ func fingerprintEndpoint(ch *model.Channel, name string) constant.EndpointType {
 	if constant.IsAdvancedCustomChannel(ch.Type) {
 		config := ch.GetOtherSettings().AdvancedCustom
 		if config == nil {
-			return ""
+			return nil
 		}
 		endpoints = config.SupportedEndpointTypesForModel(name)
 	}
+	var formats []constant.EndpointType
 	for _, ep := range endpoints {
-		if !slices.Contains(providerTestEndpoints, ep) {
+		if !slices.Contains(fingerprintFormats, ep) {
 			continue
 		}
 		info, ok := common.GetDefaultEndpointInfo(ep)
 		if ok && model.ModelAllowsEndpoint(name, http.MethodPost, strings.ReplaceAll(info.Path, "{model}", name)) {
-			return ep
+			formats = append(formats, ep)
 		}
 	}
-	return ""
+	return formats
 }
 
 // Read channel names and protocol settings without loading channel secrets.
@@ -90,11 +111,11 @@ func fingerprintChoices() ([]fingerprintChoice, error) {
 				continue
 			}
 			seen[name] = true
-			ep := fingerprintEndpoint(ch, name)
-			if ep == "" {
+			formats := fingerprintEndpoints(ch, name)
+			if len(formats) == 0 {
 				continue
 			}
-			choices = append(choices, fingerprintChoice{fingerprintTarget{ch.Id, name}, ch.Name, p.Icon, ep})
+			choices = append(choices, fingerprintChoice{Formats: formats, fingerprintTarget: fingerprintTarget{ch.Id, name}, Channel: ch.Name, Icon: p.Icon, Endpoint: formats[0]})
 		}
 	}
 	return choices, nil
@@ -112,6 +133,12 @@ func currentFingerprintPlan() fingerprintPlan {
 }
 
 func (p fingerprintPlan) valid(schedule bool) bool {
+	if !p.Options.valid() {
+		return false
+	}
+	if p.Retry != nil && (schedule || len(p.Targets) != 1 || p.Retry.Index < 0 || p.Retry.Index >= 3 || p.Retry.TaskID == "") {
+		return false
+	}
 	if schedule {
 		if !slices.Contains([]int{0, 1, 6, 12, 24, 168}, p.Hours) {
 			return false
@@ -170,7 +197,7 @@ func readFingerprintPlan(c *gin.Context, schedule bool) (fingerprintPlan, bool) 
 		}
 		available := map[fingerprintTarget]bool{}
 		for _, v := range choices {
-			available[v.fingerprintTarget] = true
+			available[v.fingerprintTarget] = plan.Options.Format == "" || slices.Contains(v.Formats, plan.Options.Format)
 		}
 		for _, t := range plan.Targets {
 			if !available[t] {
@@ -203,6 +230,16 @@ func ScheduleFingerprints(c *gin.Context) {
 func RunFingerprints(c *gin.Context) {
 	plan, ok := readFingerprintPlan(c, false)
 	if !ok {
+		return
+	}
+	if plan.Retry != nil {
+		source := getFingerprintStream(plan.Retry.TaskID)
+		if source != nil {
+			plan.Options = source.options
+		}
+	}
+	if plan.Retry != nil && retrySamples(plan) == nil {
+		common.ApiErrorMsg(c, "Sample expired. Run a new test.")
 		return
 	}
 	task, created, err := service.EnqueueSystemTask(fingerprintTask, plan)
@@ -250,6 +287,8 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 		runErr = errors.New("Invalid fingerprint settings")
 		return
 	}
+	live := newFingerprintStream(task.TaskID, plan.Options)
+	defer live.finish()
 	choices, err := fingerprintChoices()
 	if err != nil {
 		runErr = err
@@ -275,11 +314,23 @@ func (fingerprintHandler) Run(ctx context.Context, task *model.SystemTask, runne
 		}
 		report := fingerprintReport{fingerprintChoice: fingerprintChoice{fingerprintTarget: target}, Decision: "unavailable"}
 		i := slices.IndexFunc(choices, func(v fingerprintChoice) bool { return v.fingerprintTarget == target })
-		if i >= 0 {
+		if i >= 0 && (plan.Options.Format == "" || slices.Contains(choices[i].Formats, plan.Options.Format)) {
 			report.fingerprintChoice = choices[i]
+			if plan.Options.Format != "" {
+				report.Endpoint = plan.Options.Format
+			}
+			report.Formats = nil
 			report.Icon = ""
 			report.Decision = "failed"
-			report.sample(ctx, detector, userID, func() {
+			var previous []fingerprintSample
+			if plan.Retry != nil {
+				previous = retrySamples(plan)
+				if previous == nil {
+					runErr = errors.New("Sample expired. Run a new test.")
+					return
+				}
+			}
+			report.sample(ctx, detector, userID, live, previous, func() {
 				batch.Completed++
 				_ = model.UpdateSystemTaskState(task.TaskID, runner, batch)
 			})

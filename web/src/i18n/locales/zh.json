@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "平均置信度",
+    "{{total}} checks": "{{total}} 次检测",
+    "First token latency": "首 Token 延迟",
+    "Generation speed": "生成速度",
+    "Number count": "数字数量",
+    "Reasoning effort": "思考强度",
+    "Service tier": "服务等级",
+    "Sample expired. Run a new test.": "样本已过期，请重新检测。",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "每天显示检测次数和平均置信度。单次置信度达到 90% 时，一致为绿色，不一致为红色。置信度较低或证据不足为黄色。",
     "Model fingerprints": "模型指纹",
     "Models and channels": "模型与渠道",
     "Automatic tests": "自动测试",

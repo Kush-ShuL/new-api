@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "平均信賴度",
+    "{{total}} checks": "{{total}} 次檢測",
+    "First token latency": "首 Token 延遲",
+    "Generation speed": "生成速度",
+    "Number count": "數字數量",
+    "Reasoning effort": "思考強度",
+    "Service tier": "服務等級",
+    "Sample expired. Run a new test.": "樣本已過期，請重新檢測。",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "每天顯示檢測次數和平均信賴度。單次信賴度達到 90% 時，一致為綠色，不一致為紅色。信賴度較低或證據不足為黃色。",
     "Model fingerprints": "模型指紋",
     "Models and channels": "模型與渠道",
     "Automatic tests": "自動測試",

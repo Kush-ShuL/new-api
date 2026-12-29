@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "Confiance moyenne",
+    "{{total}} checks": "{{total}} tests",
+    "First token latency": "Délai du premier jeton",
+    "Generation speed": "Vitesse de génération",
+    "Number count": "Nombres reçus",
+    "Reasoning effort": "Effort de raisonnement",
+    "Service tier": "Niveau de service",
+    "Sample expired. Run a new test.": "Échantillon expiré. Relancez le test.",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "Tests par jour et confiance moyenne. À partir de 90 %, vert si le modèle correspond, rouge sinon. Jaune si la confiance ou les données sont insuffisantes.",
     "Model fingerprints": "Empreintes des modèles",
     "Models and channels": "Modèles et canaux",
     "Automatic tests": "Tests automatiques",

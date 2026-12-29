@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "Average confidence",
+    "{{total}} checks": "{{total}} checks",
+    "First token latency": "First token latency",
+    "Generation speed": "Generation speed",
+    "Number count": "Number count",
+    "Reasoning effort": "Reasoning effort",
+    "Service tier": "Service tier",
+    "Sample expired. Run a new test.": "Sample expired. Run a new test.",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.",
     "Model fingerprints": "Model fingerprints",
     "Models and channels": "Models and channels",
     "Automatic tests": "Automatic tests",

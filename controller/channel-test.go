@@ -103,10 +103,10 @@ func resolveChannelTestUserID(c *gin.Context) (int, error) {
 }
 
 func testChannel(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool) testResult {
-	return runChannelProbe(ctx, channel, testUserID, testModel, endpointType, isStream, "")
+	return runChannelProbe(ctx, channel, testUserID, testModel, endpointType, isStream, nil)
 }
 
-func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, challenge string) testResult {
+func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, probe *fingerprintProbe) testResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -133,6 +133,9 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	if probe != nil && isStream {
+		c.Writer = &fingerprintWriter{ResponseWriter: c.Writer, body: w.Body, onText: probe.onText}
+	}
 
 	testModel = strings.TrimSpace(testModel)
 	if testModel == "" {
@@ -287,8 +290,8 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 	}
 
 	request := buildTestRequest(testModel, endpointType, channel, isStream)
-	if challenge != "" {
-		if err := setFingerprintChallenge(request, challenge); err != nil {
+	if probe != nil {
+		if err := setFingerprintChallenge(request, probe.prompt, probe.options); err != nil {
 			return testResult{localErr: err}
 		}
 	}
@@ -461,6 +464,11 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 		}
 	}
 	jsonData, err := common.Marshal(convertedRequest)
+	if err == nil && probe != nil && probe.options.Tier != "" {
+		if _, ok := convertedRequest.(*dto.GeminiChatRequest); ok {
+			jsonData, err = ojson.SetBytes(jsonData, "service_tier", probe.options.Tier)
+		}
+	}
 	if err != nil {
 		return testResult{
 			context:     c,
@@ -545,7 +553,7 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 		}
 	}
 	result := w.Result()
-	respBody, err := readTestResponseBody(result.Body, isStream && challenge == "")
+	respBody, err := readTestResponseBody(result.Body, isStream && probe == nil)
 	if err != nil {
 		return testResult{
 			context:     c,
@@ -580,7 +588,7 @@ func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int
 		Group:            info.UsingGroup,
 		Other:            other,
 	})
-	if challenge == "" {
+	if probe == nil {
 		common.SysLog(common.LogText("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
 	}
 	return testResult{

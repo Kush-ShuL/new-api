@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Check, CircleHelp, RefreshCw, X } from 'lucide-react'
+import {
+  CalendarDays,
+  Check,
+  CircleHelp,
+  RefreshCw,
+  CircleAlert,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -49,6 +55,7 @@ import { cn } from '@/lib/utils'
 
 import {
   fetchCalendar,
+  verdictOf,
   targetKey,
   type CalendarData,
   type Observation,
@@ -63,7 +70,7 @@ const tones = {
   unknown:
     'bg-amber-500/15 text-amber-900 dark:text-amber-300 hover:bg-amber-500/25',
 }
-const icons = { match: Check, mismatch: X, unknown: CircleHelp }
+const icons = { match: Check, mismatch: CircleAlert, unknown: CircleHelp }
 const states = ['match', 'mismatch', 'unknown'] as const
 function useLabels() {
   const { t } = useTranslation()
@@ -93,7 +100,10 @@ function byModel(data: CalendarData, dates: string[]) {
       days: new Map<string, Observation[]>(),
     }
     const list = row.days.get(day) ?? []
-    list.push(event)
+    list.push({
+      ...event,
+      verdict: verdictOf(event.verdict, event.probability),
+    })
     row.days.set(day, list)
     rows.set(key, row)
   }
@@ -131,10 +141,7 @@ function DayDetails({
           .map((item) => {
             const Icon = icons[item.verdict]
             return (
-              <div
-                key={item.id}
-                className='flex min-w-0 items-center gap-3'
-              >
+              <div key={item.id} className='flex min-w-0 items-center gap-3'>
                 <span
                   className={cn(
                     'grid size-9 shrink-0 place-items-center rounded-xl',
@@ -196,6 +203,14 @@ function DayCell({
   let verdict: Verdict = 'unknown'
   if (events.some((e) => e.verdict === 'mismatch')) verdict = 'mismatch'
   else if (events.every((e) => e.verdict === 'match')) verdict = 'match'
+  const values = events.flatMap((e) =>
+    e.probability == null ? [] : [e.probability]
+  )
+  const confidence = values.length
+    ? formatPercent(
+        (values.reduce((sum, v) => sum + v, 0) * 100) / values.length
+      )
+    : '—'
   const Icon = icons[verdict]
   const summary = states
     .map(
@@ -208,15 +223,22 @@ function DayCell({
       <Button
         variant='ghost'
         className={cn(
-          'h-11 w-full gap-1 rounded-lg px-1 tabular-nums',
+          'h-12 w-full flex-col gap-0.5 rounded-lg px-1 tabular-nums',
           tones[verdict]
         )}
-        title={summary}
-        aria-label={`${events[0].model} / ${events[0].channel} / ${day}: ${labels[verdict]}`}
+        title={`${summary} / ${t('Average confidence')}: ${confidence}`}
+        aria-label={`${events[0].model} / ${events[0].channel} / ${day}: ${labels[verdict]}, ${t('{{total}} checks', { total: formatNumber(events.length, locale) })}, ${confidence}`}
         onClick={() => setOpen(true)}
       >
-        <Icon aria-hidden className='size-4' />
-        {events.length > 1 && formatNumber(events.length, locale)}
+        <span className='flex items-center gap-1'>
+          <Icon aria-hidden className='size-3.5' />
+          {confidence}
+        </span>
+        <span data-table-text='secondary' className='opacity-80'>
+          {t('{{total}} checks', {
+            total: formatNumber(events.length, locale),
+          })}
+        </span>
       </Button>
       {open && (
         <DayDetails events={events} day={day} close={() => setOpen(false)} />
@@ -334,7 +356,7 @@ export function FingerprintOverview() {
                   withContainer: false,
                   'aria-label': t('Model fingerprints'),
                   style: {
-                    width: `max(var(--availability-viewport-width, 0px), calc(var(--availability-model-width) + ${days.length * 4.5}rem))`,
+                    width: `max(var(--availability-viewport-width, 0px), calc(var(--availability-model-width) + ${days.length * 6.5}rem))`,
                   },
                 }}
                 tableClassName='table-fixed border-separate border-spacing-0'
@@ -397,7 +419,7 @@ export function FingerprintOverview() {
           )}
           <p className='text-muted-foreground text-xs'>
             {t(
-              'A day is inconsistent if any top match differs from the requested model. Unlisted models and incomplete tests are inconclusive.'
+              'Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.'
             )}
           </p>
         </div>

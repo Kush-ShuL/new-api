@@ -24,8 +24,36 @@ export type Choice = Target & {
   channel: string
   icon?: string
   endpoint: string
+  formats?: string[]
 }
-export type Plan = { targets: Target[]; hours: number }
+export type ProbeOptions = {
+  format: string
+  stream: boolean
+  effort: string
+  tier: string
+}
+export type Plan = {
+  targets: Target[]
+  hours: number
+  options?: ProbeOptions
+  retry?: { task_id: string; index: number }
+}
+export type Sample = {
+  prompt: string
+  expected: number
+  text: string
+  status: 'queued' | 'waiting' | 'streaming' | 'complete' | 'failed'
+  count: number
+  first_token_ms: number | null
+  speed: number
+}
+export type Frame = Target & { samples: Sample[] }
+export function verdictOf(
+  status: Verdict | undefined,
+  probability?: number | null
+): Verdict {
+  return (probability ?? 0) >= 0.9 && status ? status : 'unknown'
+}
 export type Report = Choice & {
   decision: string
   consistency?: Verdict
@@ -55,7 +83,7 @@ export type Dashboard = { choices: Choice[]; schedule: Plan; runs: Run[] }
 export const targetKey = (v: Target) => `${v.channel_id}:${v.model}`
 export const running = (v?: Run) =>
   v?.status === 'pending' || v?.status === 'running'
-const path = '/api/channel/fingerprints'
+export const path = '/api/channel/fingerprints'
 export type Verdict = 'match' | 'mismatch' | 'unknown'
 export type Observation = Target & {
   id: number

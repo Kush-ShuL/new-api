@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "Độ tin cậy trung bình",
+    "{{total}} checks": "{{total}} lần",
+    "First token latency": "Độ trễ token đầu tiên",
+    "Generation speed": "Tốc độ tạo",
+    "Number count": "Số lượng số",
+    "Reasoning effort": "Mức suy luận",
+    "Service tier": "Cấp dịch vụ",
+    "Sample expired. Run a new test.": "Mẫu đã hết hạn. Hãy kiểm tra lại.",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "Số lần kiểm tra và độ tin cậy trung bình mỗi ngày. Từ 90% trở lên, màu xanh lá là trùng khớp, màu đỏ là khác mô hình. Màu vàng khi độ tin cậy thấp hoặc thiếu dữ liệu.",
     "Model fingerprints": "Dấu vân tay mô hình",
     "Models and channels": "Mô hình và kênh",
     "Automatic tests": "Kiểm tra tự động",

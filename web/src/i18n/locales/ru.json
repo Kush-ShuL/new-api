@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Average confidence": "Средняя уверенность",
+    "{{total}} checks": "Проверок: {{total}}",
+    "First token latency": "Задержка первого токена",
+    "Generation speed": "Скорость генерации",
+    "Number count": "Количество чисел",
+    "Reasoning effort": "Уровень рассуждений",
+    "Service tier": "Уровень сервиса",
+    "Sample expired. Run a new test.": "Образец устарел. Повторите тест.",
+    "Daily checks and average confidence. At 90% or higher, a matching model is green and a different model is red. Low confidence or insufficient evidence is yellow.": "Число проверок за день и средняя уверенность. При уверенности от 90 % совпадения отмечены зелёным, расхождения красным. Низкая уверенность или нехватка данных отмечены жёлтым.",
     "Model fingerprints": "Отпечатки моделей",
     "Models and channels": "Модели и каналы",
     "Automatic tests": "Автотесты",

@@ -32,6 +32,7 @@ import { formatNumber, formatPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { type Report, targetKey } from './api'
+import { ModelArt } from './model-art'
 
 const colors = ['var(--primary)', '#13b8a6', '#f6a538', '#ed738a', '#7186ac']
 type Candidate = NonNullable<Report['matches']>[number]
@@ -91,7 +92,7 @@ function MatchRing({ matches }: { matches: Candidate[] }) {
           aria-hidden
           className='from-primary/10 pointer-events-none absolute inset-[14%] flex flex-col items-center justify-center gap-1 rounded-full bg-radial to-transparent'
         >
-          <Fingerprint className='text-primary size-7' strokeWidth={1.6} />
+          <ModelArt model={matches[0].model} size={34} />
           <strong className='text-3xl font-semibold tracking-tight tabular-nums'>
             {formatPercent(top.value * 100)}
           </strong>
@@ -159,7 +160,7 @@ function Matches({ report }: { report: Report }) {
               style={{ '--match-color': colors[i] } as CSSProperties}
             >
               <div className='flex min-w-0 items-center gap-2'>
-                <span className='size-2 shrink-0 rounded-full bg-(--match-color)' />
+                <ModelArt model={item.model} size={21} />
                 <span
                   className={cn('truncate', !i && 'font-semibold')}
                   title={item.model}
@@ -222,9 +223,7 @@ export function FingerprintResults(props: { reports: Report[]; bank: string }) {
                   name={r.model}
                   icon={r.icon}
                   size={19}
-                  fallbackIcon={
-                    <Fingerprint className='text-muted-foreground' />
-                  }
+                  fallbackIcon={<ModelArt model={r.model} size={19} />}
                 />
                 {current === r && <Check className='text-primary shrink-0' />}
               </span>
@@ -233,6 +232,7 @@ export function FingerprintResults(props: { reports: Report[]; bank: string }) {
                 {first && (
                   <>
                     <ArrowRight className='size-3' />
+                    <ModelArt model={first.model} size={15} />
                     <span className='truncate'>{nameOf(first)}</span>
                     {r.decision === 'scored' && first.probability != null && (
                       <span className='text-foreground ms-auto shrink-0 font-semibold'>
