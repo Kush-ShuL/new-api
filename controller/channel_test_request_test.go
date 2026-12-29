@@ -1,12 +1,15 @@
 package controller
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
+	lmfpd "github.com/Ikaleio/dubias/sdk/go"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
@@ -76,6 +79,65 @@ func convertChatCompatibilityRequest(t *testing.T, request *dto.GeneralOpenAIReq
 	encoded, err := common.Marshal(converted)
 	require.NoError(t, err)
 	return encoded
+}
+
+func TestFingerprintStreamContent(t *testing.T) {
+	for _, stream := range []string{
+		"data: {\"type\":\"response.output_text.delta\",\"delta\":\"42 17\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"42 17\"}}",
+		"data: {\"type\":\"content_block_delta\",\"delta\":{\"thinking\":\"33\"}}\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"42 17\"}}",
+		"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"77\",\"content\":\"42 17\"}}],\"usage\":{\"total_tokens\":44}}",
+		"data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"65\",\"thought\":true},{\"text\":\"42 17\"}]}}]}",
+	} {
+		assert.Equal(t, "42 17", fingerprintText([]byte(stream)))
+	}
+}
+
+func TestFingerprintScoringWithDownloadedBank(t *testing.T) {
+	cache := os.Getenv("TEST_DUBIAS_CACHE")
+	if cache == "" {
+		t.Skip("set TEST_DUBIAS_CACHE to a downloaded detector cache")
+	}
+	detector, err := lmfpd.Load(t.Context(), lmfpd.LoadOptions{Cache: cache})
+	require.NoError(t, err)
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	userID := setupChannelCreateTest(t)
+	fetch := system_setting.GetFetchSetting()
+	previous := *fetch
+	previousRatios := ratio_setting.ModelRatio2JSONString()
+	t.Cleanup(func() {
+		*fetch = previous
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(previousRatios))
+	})
+	fetch.AllowPrivateIp = true
+	fetch.AllowedPorts = []string{"1-65535"}
+	service.InitHttpClient()
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"gpt-4o-mini":1}`))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body dto.GeneralOpenAIRequest
+		assert.NoError(t, common.DecodeJson(req.Body, &body))
+		assert.NotEmpty(t, body.Messages)
+		assert.Contains(t, fmt.Sprint(body.Messages), "355")
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := range 400 {
+			// Alternate low and high picks to exercise the ranked path as
+			// opposed to the detector's rejection of arithmetic progressions.
+			pick := (i*i+31*i+17)%155 + 1 + 190*(i%2)
+			_, _ = fmt.Fprintf(w, "data: {\"id\":\"test\",\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"%d \"}}]}\n\n", pick)
+		}
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":31,\"completion_tokens\":800,\"total_tokens\":831}}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	ch := model.Channel{Name: "probe", Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI, BaseURL: &server.URL, Key: "test", Models: "gpt-4o-mini"}
+	require.NoError(t, model.DB.Create(&ch).Error)
+	report := fingerprintReport{fingerprintChoice: fingerprintChoice{fingerprintTarget: fingerprintTarget{ch.Id, ch.Models}, Endpoint: constant.EndpointTypeOpenAI}}
+	completed := 0
+	report.sample(t.Context(), detector, userID, func() { completed++ })
+	require.Equal(t, 3, completed)
+	assert.Equal(t, 3, report.Used)
+	assert.Greater(t, report.Numbers, 600)
+	assert.NotEmpty(t, report.Matches)
 }
 
 func TestChannelTestOpenAIChatCompatibility(t *testing.T) {

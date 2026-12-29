@@ -59,6 +59,9 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 }
 
 var channelPermissionRoutes = []permissionRoute{
+	{method: http.MethodGet, path: "/fingerprints", permission: authz.ChannelOperate, handler: controller.GetFingerprints},
+	{method: http.MethodPost, path: "/fingerprints/run", permission: authz.ChannelOperate, handler: controller.RunFingerprints},
+	{method: http.MethodPost, path: "/fingerprints/schedule", permission: authz.ChannelOperate, handler: controller.ScheduleFingerprints},
 	{method: http.MethodGet, path: "/priority/order", permission: authz.ChannelRead, handler: controller.GetChannelPriorityOrder},
 	{method: http.MethodPost, path: "/priority/reorder", permission: authz.ChannelWrite, handler: controller.ReorderChannelPriority},
 	{method: http.MethodGet, path: "/", permission: authz.ChannelRead, handler: controller.GetAllChannels},

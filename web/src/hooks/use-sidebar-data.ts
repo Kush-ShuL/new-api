@@ -22,6 +22,7 @@ import {
   ClipboardList,
   CreditCard,
   FileText,
+  Fingerprint,
   FlaskConical,
   HeartPulse,
   ImageIcon,
@@ -161,6 +162,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Models'),
             url: '/models/metadata',
             icon: Box,
+          },
+          {
+            title: t('Model fingerprints'),
+            url: '/model-fingerprints',
+            icon: Fingerprint,
           },
           {
             title: t('Users'),

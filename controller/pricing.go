@@ -156,6 +156,9 @@ func GetModelSquareUsage(c *gin.Context) {
 	}
 	rows := make([]modelSquareUsage, 0, len(pricing))
 	for _, item := range pricing {
+		if !item.HasCatalogRule {
+			continue
+		}
 		vendor := vendors[item.VendorID]
 		total := usage[item.ModelName]
 		rows = append(rows, modelSquareUsage{

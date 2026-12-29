@@ -192,6 +192,56 @@ func modelSquareData[T any](t *testing.T, handler gin.HandlerFunc, path, userGro
 	return response.Data
 }
 
+func TestFingerprintSchedule(t *testing.T) {
+	for _, d := range []struct{ kind, env string }{{"sqlite", ""}, {"mysql", "TEST_MYSQL_DSN"}, {"postgres", "TEST_POSTGRES_DSN"}} {
+		t.Run(d.kind, func(t *testing.T) {
+			if d.env != "" && os.Getenv(d.env) == "" {
+				t.Skip("set " + d.env)
+			}
+			db := modelManagementDB(t, d.kind, os.Getenv(d.env))
+			require.NoError(t, db.AutoMigrate(&model.SystemTask{}))
+			require.NoError(t, db.Create(&model.Channel{Id: 1, Name: "demo", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Models: "test-a,hidden,vec"}).Error)
+			require.NoError(t, db.Create(&[]model.Model{
+				{ModelName: "test-", Status: 1, NameRule: model.NameRulePrefix, Endpoints: `["openai-response"]`},
+				{ModelName: "vec", ModelType: "embedding", Status: 1},
+			}).Error)
+			for _, name := range []string{"test-a", "hidden", "vec"} {
+				require.NoError(t, db.Create(&model.Ability{Group: "default", Model: name, ChannelId: 1, Enabled: true}).Error)
+			}
+			model.InvalidatePricingCache()
+			t.Cleanup(model.InvalidatePricingCache)
+			choices, err := fingerprintChoices()
+			require.NoError(t, err)
+			require.Len(t, choices, 1)
+			assert.Equal(t, "test-a", choices[0].Model)
+			assert.Equal(t, constant.EndpointTypeOpenAIResponse, choices[0].Endpoint)
+			save := func(body string) bool {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/api/channel/fingerprints/schedule", strings.NewReader(body))
+				ScheduleFingerprints(c)
+				var response struct {
+					Success bool `json:"success"`
+				}
+				require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &response))
+				return response.Success
+			}
+			assert.False(t, save(`{"hours":1,"targets":[{"channel_id":1,"model":"hidden"}]}`))
+			require.True(t, save(`{"hours":6,"targets":[{"channel_id":1,"model":"test-a"}]}`))
+			h := fingerprintHandler{}
+			assert.True(t, h.Enabled())
+			assert.Equal(t, 6*time.Hour, h.Interval())
+			task, err := model.CreateSystemTask(h.Type(), h.NewPayload(), nil)
+			require.NoError(t, err)
+			var restored fingerprintPlan
+			require.NoError(t, task.DecodePayload(&restored))
+			assert.Equal(t, []fingerprintTarget{{1, "test-a"}}, restored.Targets)
+			require.True(t, save(`{"hours":0,"targets":[]}`))
+			assert.False(t, h.Enabled())
+		})
+	}
+}
+
 func TestModelSquareGroupVisibility(t *testing.T) {
 	originalGroups := setting.UserUsableGroups2JSONString()
 	originalRatios := ratio_setting.GroupRatio2JSONString()
@@ -208,7 +258,13 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			db := modelManagementDB(t, dialect.kind, os.Getenv(dialect.env))
 			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public"}`))
 			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"internal":2}`))
+			require.NoError(t, db.Create(&[]model.Model{
+				{ModelName: "shared", Status: 1},
+				{ModelName: "private-only", Status: 1},
+				{ModelName: "wild", NameRule: model.NameRulePrefix, Status: 1},
+			}).Error)
 			require.NoError(t, db.Create(&[]model.Ability{
+				{Model: "uncatalogued", Group: "default", ChannelId: 1, Enabled: true},
 				{Model: "shared", Group: "default", ChannelId: 1, Enabled: true},
 				{Model: "shared", Group: "internal", ChannelId: 1, Enabled: true},
 				{Model: "private-only", Group: "internal", ChannelId: 1, Enabled: true},
@@ -221,6 +277,7 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			guest := pricingByModelName(modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", ""))
 			assert.Equal(t, []string{"default"}, guest["shared"].EnableGroup)
 			assert.Equal(t, []string{"all"}, guest["wildcard"].EnableGroup)
+			assert.NotContains(t, guest, "uncatalogued")
 			assert.NotContains(t, guest, "private-only")
 			member := pricingByModelName(modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", "internal"))
 			assert.ElementsMatch(t, []string{"default", "internal"}, member["shared"].EnableGroup)
@@ -285,6 +342,10 @@ func TestModelSquareOrderFollowsSavedSetting(t *testing.T) {
 			vendor := model.Vendor{Name: "Acme", Icon: "Acme.Color"}
 			require.NoError(t, db.Create(&vendor).Error)
 			require.NoError(t, db.Create(&model.Model{ModelName: "vip-only", Icon: "Vip.Color", VendorID: vendor.Id, Status: 1}).Error)
+			require.NoError(t, db.Create(&[]model.Model{
+				{ModelName: "alpha", Status: 1},
+				{ModelName: "gamma", Status: 1},
+			}).Error)
 			require.NoError(t, db.Create(&[]model.Ability{
 				{Model: "alpha", Group: "default", ChannelId: 1, Enabled: true},
 				{Model: "gamma", Group: "default", ChannelId: 1, Enabled: true},

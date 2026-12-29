@@ -39,6 +39,7 @@ import (
 )
 
 type testResult struct {
+	body        []byte
 	context     *gin.Context
 	localErr    error
 	newAPIError *types.NewAPIError
@@ -102,6 +103,10 @@ func resolveChannelTestUserID(c *gin.Context) (int, error) {
 }
 
 func testChannel(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool) testResult {
+	return runChannelProbe(ctx, channel, testUserID, testModel, endpointType, isStream, "")
+}
+
+func runChannelProbe(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, challenge string) testResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -282,6 +287,11 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	}
 
 	request := buildTestRequest(testModel, endpointType, channel, isStream)
+	if challenge != "" {
+		if err := setFingerprintChallenge(request, challenge); err != nil {
+			return testResult{localErr: err}
+		}
+	}
 
 	info, err := relaycommon.GenRelayInfo(c, relayFormat, request, nil)
 
@@ -535,7 +545,7 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		}
 	}
 	result := w.Result()
-	respBody, err := readTestResponseBody(result.Body, isStream)
+	respBody, err := readTestResponseBody(result.Body, isStream && challenge == "")
 	if err != nil {
 		return testResult{
 			context:     c,
@@ -570,8 +580,11 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		Group:            info.UsingGroup,
 		Other:            other,
 	})
-	common.SysLog(common.LogText("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
+	if challenge == "" {
+		common.SysLog(common.LogText("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
+	}
 	return testResult{
+		body:        respBody,
 		context:     c,
 		localErr:    nil,
 		newAPIError: nil,

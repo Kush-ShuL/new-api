@@ -5,6 +5,7 @@ go 1.26.12
 
 require (
 	github.com/Calcium-Ion/go-epay v0.0.6
+	github.com/Ikaleio/dubias/sdk/go v0.4.0
 	github.com/abema/go-mp4 v1.4.1
 	github.com/andybalholm/brotli v1.2.7
 	github.com/anknown/ahocorasick v0.0.0-20190904063843-d75dbd5169c0

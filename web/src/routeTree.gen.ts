@@ -41,6 +41,7 @@ import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_aut
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedModelAvailabilityIndexRouteImport } from './routes/_authenticated/model-availability/index'
+import { Route as AuthenticatedModelFingerprintsIndexRouteImport } from './routes/_authenticated/model-fingerprints/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
@@ -239,6 +240,12 @@ const AuthenticatedModelAvailabilityIndexRoute =
   AuthenticatedModelAvailabilityIndexRouteImport.update({
     id: '/model-availability/',
     path: '/model-availability/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedModelFingerprintsIndexRoute =
+  AuthenticatedModelFingerprintsIndexRouteImport.update({
+    id: '/model-fingerprints/',
+    path: '/model-fingerprints/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedModelsIndexRoute =
@@ -485,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/model-availability/': typeof AuthenticatedModelAvailabilityIndexRoute
+  '/model-fingerprints/': typeof AuthenticatedModelFingerprintsIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
   '/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
@@ -551,6 +559,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/model-availability': typeof AuthenticatedModelAvailabilityIndexRoute
+  '/model-fingerprints': typeof AuthenticatedModelFingerprintsIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
   '/playground': typeof AuthenticatedPlaygroundIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
@@ -621,6 +630,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/model-availability/': typeof AuthenticatedModelAvailabilityIndexRoute
+  '/_authenticated/model-fingerprints/': typeof AuthenticatedModelFingerprintsIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
   '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
@@ -690,6 +700,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/keys/'
     | '/model-availability/'
+    | '/model-fingerprints/'
     | '/models/'
     | '/playground/'
     | '/profile/'
@@ -756,6 +767,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/keys'
     | '/model-availability'
+    | '/model-fingerprints'
     | '/models'
     | '/playground'
     | '/profile'
@@ -825,6 +837,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/'
     | '/_authenticated/keys/'
     | '/_authenticated/model-availability/'
+    | '/_authenticated/model-fingerprints/'
     | '/_authenticated/models/'
     | '/_authenticated/playground/'
     | '/_authenticated/profile/'
@@ -1101,6 +1114,13 @@ declare module '@tanstack/react-router' {
       path: '/model-availability'
       fullPath: '/model-availability/'
       preLoaderRoute: typeof AuthenticatedModelAvailabilityIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/model-fingerprints/': {
+      id: '/_authenticated/model-fingerprints/'
+      path: '/model-fingerprints'
+      fullPath: '/model-fingerprints/'
+      preLoaderRoute: typeof AuthenticatedModelFingerprintsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/models/': {
@@ -1454,6 +1474,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedModelAvailabilityIndexRoute: typeof AuthenticatedModelAvailabilityIndexRoute
+  AuthenticatedModelFingerprintsIndexRoute: typeof AuthenticatedModelFingerprintsIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
@@ -1485,6 +1506,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedModelAvailabilityIndexRoute:
     AuthenticatedModelAvailabilityIndexRoute,
+  AuthenticatedModelFingerprintsIndexRoute:
+    AuthenticatedModelFingerprintsIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,
