@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SSE } from 'sse.js'
 
+import { ErrorState } from '@/components/error-state'
 import { ModelIdentity } from '@/components/model-identity'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -40,6 +41,42 @@ import {
   type Target,
 } from './api'
 import { ModelArt } from './model-art'
+import { FingerprintResults } from './results'
+
+function RetryButton({
+  busy,
+  retry,
+  index,
+}: {
+  busy: boolean
+  retry: () => void | Promise<unknown>
+  index?: number
+}) {
+  const { t, i18n } = useTranslation()
+  const [retrying, setRetrying] = useState(false)
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  return (
+    <Button
+      size='sm'
+      variant='outline'
+      disabled={busy || retrying}
+      onClick={async () => {
+        setRetrying(true)
+        try {
+          await retry()
+        } catch {
+          // The API client shows the server error.
+        } finally {
+          setRetrying(false)
+        }
+      }}
+    >
+      <RefreshCw />
+      {t('Retry')}
+      {index != null && ` ${formatNumber(index + 1, locale)}`}
+    </Button>
+  )
+}
 
 export function SampleCard(props: {
   sample: Sample
@@ -51,7 +88,6 @@ export function SampleCard(props: {
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const number = (v: number) => formatNumber(v, locale)
   const [offset, setOffset] = useState(0)
-  const [retrying, setRetrying] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const follow = useRef(true)
   const s = props.sample
@@ -89,26 +125,14 @@ export function SampleCard(props: {
         <span className='font-medium'>{t('Output')}</span>
         <div className='flex items-center gap-1'>
           {s.status === 'failed' && (
-            <Button
-              size='sm'
-              variant='outline'
-              disabled={props.busy || retrying}
-              onClick={async () => {
+            <RetryButton
+              busy={props.busy}
+              retry={() => {
                 setOffset(0)
                 follow.current = true
-                setRetrying(true)
-                try {
-                  await props.retry()
-                } catch {
-                  // The API client shows the server error.
-                } finally {
-                  setRetrying(false)
-                }
+                return props.retry()
               }}
-            >
-              <RefreshCw />
-              {t('Retry')}
-            </Button>
+            />
           )}
           <Button
             size='sm'
@@ -257,10 +281,44 @@ export function Samples(props: {
     sourceId: string
   ) => void | Promise<unknown>
 }) {
+  const { t } = useTranslation()
   const [chosen, setChosen] = useState('')
   const { task_id: id, payload } = props.run
   const active = running(props.run)
   const frames = useProbeStream(id, active)
+  if (!active) {
+    const batch = props.run.result ?? props.run.state
+    function retryButtons(target: Target) {
+      const frame = frames.find((f) => targetKey(f) === targetKey(target))
+      return frame?.samples.map((sample, index) =>
+        sample.status === 'failed' ? (
+          <RetryButton
+            key={targetKey(target) + slots[index]}
+            busy={props.busy}
+            index={index}
+            retry={() => props.retry(target, index, frame.sourceId)}
+          />
+        ) : null
+      )
+    }
+    if (!batch?.reports?.length) {
+      return (
+        <ErrorState
+          className='flex-1'
+          title={t(props.run.error || 'No usable samples')}
+          action={retryButtons(payload.targets[0])}
+        />
+      )
+    }
+    return (
+      <FingerprintResults
+        key={id}
+        reports={batch.reports}
+        bank={batch.bank}
+        renderActions={retryButtons}
+      />
+    )
+  }
   const first = payload.targets[0]
   const targets = payload.retry && frames.length ? frames : payload.targets
   const activeTarget = payload.retry ? first : (frames.at(-1) ?? first)
@@ -304,7 +362,7 @@ export function Samples(props: {
         {slots.map((slot, i) => {
           const previous = frame?.samples[i]
           const sample =
-            i === retryIndex && active
+            i === retryIndex
               ? {
                   ...blank,
                   prompt: previous?.prompt ?? '',
@@ -317,8 +375,7 @@ export function Samples(props: {
               sample={sample}
               index={i}
               busy={
-                props.busy ||
-                (active && targetKey(current) !== targetKey(activeTarget))
+                props.busy || targetKey(current) !== targetKey(activeTarget)
               }
               retry={() => props.retry(current, i, frame?.sourceId ?? id)}
             />

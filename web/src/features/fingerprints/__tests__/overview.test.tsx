@@ -147,6 +147,66 @@ it('clears just the displayed text and allows retrying failed samples', () => {
   expect(retry).toHaveBeenCalledOnce()
 })
 
+it('keeps a resumed batch open and shows results only after the batch finishes', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  })
+  const targets = [
+    { model: 'first', channel_id: 1 },
+    { model: 'second', channel_id: 2 },
+  ]
+  const reports = targets.map((target) => ({
+    ...target,
+    channel: 'East',
+    endpoint: 'openai',
+    decision: 'partial',
+    used: 1,
+    numbers: 302,
+    matches: [
+      {
+        model: 'example',
+        display_name: 'Example',
+        score: 1,
+        probability: null,
+      },
+    ],
+  }))
+  const run = {
+    task_id: 'resumed',
+    payload: { targets, hours: 0 },
+    status: 'running',
+    state: { reports: reports.slice(0, 1), bank: '', completed: 3 },
+  }
+  const key = ['model-fingerprints']
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ status: 204 })
+  try {
+    client.setQueryData(key, { runs: [run] })
+    render(
+      <QueryClientProvider client={client}>
+        <Fingerprints mode='manual' />
+      </QueryClientProvider>
+    )
+    expect(screen.getAllByRole('textbox')).toHaveLength(3)
+    expect(screen.queryByText('Partial ranking')).toBeNull()
+    client.setQueryData(key, {
+      runs: [
+        {
+          ...run,
+          status: 'succeeded',
+          result: { reports, bank: '', completed: 6 },
+        },
+      ],
+    })
+    expect(await screen.findByText('Partial ranking')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: /second.*East/ })
+    ).toBeInTheDocument()
+  } finally {
+    get.mockRestore()
+  }
+})
+
 it('renders all three slots before the start request returns', async () => {
   const post = vi
     .spyOn(api, 'post')
@@ -173,7 +233,7 @@ it('renders all three slots before the start request returns', async () => {
   }
 })
 
-it('keeps the same three textareas and both successful outputs during retry', async () => {
+it('replaces samples with results, restoring successful outputs only during retry', async () => {
   const target = { model: 'example', channel_id: 1 }
   const run = {
     task_id: 'first',
@@ -182,6 +242,22 @@ it('keeps the same three textareas and both successful outputs during retry', as
     state: null,
     result: null,
     error: '',
+  }
+  const report = {
+    ...target,
+    channel: 'First',
+    endpoint: 'openai',
+    decision: 'partial',
+    used: 2,
+    numbers: 600,
+    matches: [
+      {
+        model: 'example',
+        display_name: 'Example',
+        score: 1,
+        probability: null,
+      },
+    ],
   }
   const samples = ['12', 'failed', '35'].map((text) => ({
     text,
@@ -199,15 +275,21 @@ it('keeps the same three textareas and both successful outputs during retry', as
   const retry = vi.fn()
   try {
     const { rerender } = render(
-      <Samples choices={[]} busy={false} run={run} retry={retry} />
+      <Samples
+        choices={[]}
+        busy={false}
+        run={{ ...run, result: { reports: [report], bank: '', completed: 3 } }}
+        retry={retry}
+      />
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(screen.getByText('Partial ranking')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry 2' }))
     expect(retry).toHaveBeenCalledWith(
       expect.objectContaining(target),
       1,
       'first'
     )
-    const fields = screen.getAllByRole('textbox')
     const pending = {
       ...run,
       status: 'pending',
@@ -215,7 +297,9 @@ it('keeps the same three textareas and both successful outputs during retry', as
       payload: { ...run.payload, retry: { task_id: 'first', index: 1 } },
     }
     rerender(<Samples choices={[]} busy run={pending} retry={retry} />)
-    expect(screen.getAllByRole('textbox')).toHaveLength(3)
+    const fields = screen.getAllByRole('textbox')
+    expect(fields).toHaveLength(3)
+    expect(screen.queryByText('Partial ranking')).toBeNull()
     expect(fields[0]).toHaveValue('12')
     expect(fields[1]).toHaveValue('')
     expect(fields[2]).toHaveValue('35')
@@ -240,11 +324,33 @@ it('keeps the same three textareas and both successful outputs during retry', as
       <Samples
         choices={[]}
         busy={false}
-        run={{ ...pending, task_id: 'next', status: 'succeeded' }}
+        run={{
+          ...pending,
+          task_id: 'next',
+          status: 'succeeded',
+          result: {
+            reports: [
+              {
+                ...report,
+                decision: 'scored',
+                used: 3,
+                numbers: 900,
+                matches: [{ ...report.matches[0], probability: 0.98 }],
+              },
+            ],
+            bank: '',
+            completed: 3,
+          },
+        }}
         retry={retry}
       />
     )
-    expect(await screen.findByDisplayValue('24')).toBe(fields[1])
+    expect(
+      await screen.findByRole('img', { name: /Example.*98%/ })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByText('Pick numbers')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
   } finally {
     get.mockRestore()
   }
@@ -268,18 +374,16 @@ it('allows a second failed slot to retry while another is streaming', async () =
     first_token_ms: 1,
     speed: 2,
   }))
-  const get = vi
-    .spyOn(api, 'get')
-    .mockResolvedValue({
-      status: 200,
-      data: { frames: [{ ...target, samples }], version: 3, done: true },
-    })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    status: 200,
+    data: { frames: [{ ...target, samples }], version: 3, done: true },
+  })
   const retry = vi.fn()
   try {
     const { rerender } = render(
       <Samples choices={[]} busy={false} run={run} retry={retry} />
     )
-    const buttons = await screen.findAllByRole('button', { name: 'Retry' })
+    const buttons = await screen.findAllByRole('button', { name: /Retry [12]/ })
     fireEvent.click(buttons[0])
     rerender(
       <Samples

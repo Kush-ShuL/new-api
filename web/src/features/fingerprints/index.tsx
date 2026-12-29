@@ -49,7 +49,6 @@ import { ModelArtwork } from './model-art'
 import { ModelList } from './model-list'
 import { loadOptions } from './options'
 import { Parameters } from './parameters'
-import { FingerprintResults } from './results'
 import { Samples } from './samples'
 
 export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
@@ -69,10 +68,11 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
   const data = query.data
   const runs = data?.runs ?? []
   const busy = running(runs[0])
-  const active = view === undefined && busy ? runs[0] : view
+  // Keep a run resumed on page load selected when it leaves the running state.
+  if (!scheduling && view === undefined && busy) setView(runs[0])
   const current =
-    !scheduling && active
-      ? (runs.find((r) => r.task_id === active.task_id) ?? active)
+    !scheduling && view
+      ? (runs.find((r) => r.task_id === view.task_id) ?? view)
       : undefined
   const batch = current?.result || current?.state
   const schedule = data?.schedule
@@ -143,7 +143,13 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
     },
   })
   useEffect(() => {
-    if (!current?.task_id || current.task_id !== submitted.current) return
+    if (
+      !current?.task_id ||
+      running(current) ||
+      current.task_id !== submitted.current
+    ) {
+      return
+    }
     if (
       batch?.reports?.some(
         (r) =>
@@ -256,16 +262,6 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
                     })
                   }
                 />
-                {current.error && (
-                  <ErrorState className='min-h-32' title={t(current.error)} />
-                )}
-                {!!batch?.reports?.length && (
-                  <FingerprintResults
-                    key={current.task_id}
-                    reports={batch.reports}
-                    bank={batch.bank}
-                  />
-                )}
               </div>
             ) : (
               <div className='flex min-h-full flex-col gap-3'>

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { ArrowRight, Check, Fingerprint } from 'lucide-react'
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pie, PieChart } from 'recharts'
 
@@ -195,7 +195,11 @@ function Matches({ report }: { report: Report }) {
   )
 }
 
-export function FingerprintResults(props: { reports: Report[]; bank: string }) {
+export function FingerprintResults(props: {
+  reports: Report[]
+  bank: string
+  renderActions?: (report: Report) => ReactNode
+}) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [selected, setSelected] = useState('')
@@ -251,6 +255,7 @@ export function FingerprintResults(props: { reports: Report[]; bank: string }) {
         <span className='text-foreground font-medium'>
           {t('Valid samples')} {formatNumber(current.used, locale)}/3
         </span>
+        {props.renderActions?.(current)}
         <span>{current.endpoint}</span>
         <span>
           {formatNumber(current.numbers, locale)} {t('Accepted numbers')}
