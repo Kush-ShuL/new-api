@@ -145,17 +145,41 @@ func (r *fingerprintReport) sample(ctx context.Context, detector *lmfpd.Detector
 	}
 	r.Decision = analysis.Decision
 	r.Used = analysis.UsedOutputs
+	r.Consistency = matchFingerprint(r.Model, analysis)
 	r.Matches = analysis.Results[:min(5, len(analysis.Results))]
 	for i, diagnostic := range analysis.Diagnostics {
-		if !diagnostic.Accepted {
-			continue
-		}
-		nums := lmfpd.ParseNumbers(outputs[i].Text)
-		for _, n := range nums[:min(len(nums), outputs[i].ExpectedCount)] {
-			if n >= 1 && n <= 355 {
-				r.Histogram[(n-1)/10]++
-				r.Numbers++
-			}
+		if diagnostic.Accepted {
+			r.Numbers += min(diagnostic.ParsedNumbers, outputs[i].ExpectedCount)
 		}
 	}
+}
+
+// Use the full bank before cutting the ranking down to the five displayed
+// candidates. An unknown model is not evidence of a mismatch.
+func matchFingerprint(name string, analysis *lmfpd.Analysis) string {
+	if analysis.Decision != "scored" || analysis.UsedOutputs != 3 {
+		return "unknown"
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+	if _, id, ok := strings.Cut(name, "/"); ok {
+		name = id
+	}
+	for i, candidate := range analysis.Results {
+		found := strings.EqualFold(name, candidate.Model)
+		// Dubias can group aliases under one reference, e.g. gpt-6-astra/6.1-sol.
+		prefix, _, _ := strings.Cut(candidate.Model, "-")
+		for alias := range strings.SplitSeq(candidate.DisplayName, "/") {
+			alias = strings.TrimSpace(alias)
+			if strings.EqualFold(name, alias) || (len(alias) > 0 && alias[0] >= '0' && alias[0] <= '9' && strings.EqualFold(name, prefix+"-"+alias)) {
+				found = true
+			}
+		}
+		if found {
+			if i == 0 {
+				return "match"
+			}
+			return "mismatch"
+		}
+	}
+	return "unknown"
 }

@@ -28,9 +28,9 @@ export type Choice = Target & {
 export type Plan = { targets: Target[]; hours: number }
 export type Report = Choice & {
   decision: string
+  consistency?: Verdict
   used: number
   numbers: number
-  histogram: number[]
   matches:
     | {
         model: string
@@ -56,6 +56,22 @@ export const targetKey = (v: Target) => `${v.channel_id}:${v.model}`
 export const running = (v?: Run) =>
   v?.status === 'pending' || v?.status === 'running'
 const path = '/api/channel/fingerprints'
+export type Verdict = 'match' | 'mismatch' | 'unknown'
+export type Observation = Target & {
+  id: number
+  channel: string
+  time: number
+  verdict: Verdict
+  prediction?: string
+  probability?: number
+  decision: string
+  scheduled: boolean
+}
+export type CalendarData = { choices: Choice[]; events: Observation[] }
+export async function fetchCalendar(): Promise<CalendarData> {
+  const res = await api.get(path, { params: { view: 'overview' } })
+  return requireServerSuccess(res.data).data
+}
 export async function fetchDashboard(): Promise<Dashboard> {
   const res = await api.get(path)
   return requireServerSuccess(res.data).data

@@ -19,6 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   Check,
+  CheckCircle2,
+  CircleX,
+  History,
   Clock3,
   Fingerprint,
   Play,
@@ -46,13 +49,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatNumber, formatTimestamp } from '@/lib/format'
+import { formatNumber, formatPercent, formatTimestamp } from '@/lib/format'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { cn } from '@/lib/utils'
 
 import { fetchDashboard, running, submitPlan, targetKey, type Run } from './api'
 import { FingerprintResults } from './results'
 
-export function Fingerprints() {
+export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
+  const scheduling = mode === 'schedule'
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [draft, setDraft] = useState<string[]>()
@@ -65,7 +70,7 @@ export function Fingerprints() {
   })
   const data = query.data
   const schedule = data?.schedule
-  const saved = schedule?.targets?.map(targetKey) ?? []
+  const saved = scheduling ? (schedule?.targets?.map(targetKey) ?? []) : []
   const selected = draft ?? saved
   const period = hours ?? schedule?.hours ?? 0
   const choices = data?.choices ?? []
@@ -90,7 +95,7 @@ export function Fingerprints() {
     value: targetKey(c),
     icon: c.icon ? getLobeIcon(c.icon, 18) : undefined,
   }))
-  for (const entry of schedule?.targets ?? []) {
+  for (const entry of scheduling ? (schedule?.targets ?? []) : []) {
     if (!options.some((v) => v.value === targetKey(entry))) {
       options.push({
         value: targetKey(entry),
@@ -113,7 +118,7 @@ export function Fingerprints() {
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>
-        {t('Model fingerprints')}
+        {scheduling ? t('Scheduled tests') : t('Manual detection')}
       </SectionPageLayout.Title>
       <SectionPageLayout.Actions>
         <Button
@@ -132,10 +137,20 @@ export function Fingerprints() {
           <ErrorState onRetry={() => void query.refetch()} />
         )}
         {data && (
-          <div className='space-y-4'>
-            <Card data-card-hover='false' className='gap-2 p-4'>
-              <div className='grid min-w-0 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto]'>
-                <div className='min-w-0 space-y-1.5'>
+          <div className='flex min-h-full min-w-0 flex-col gap-3 sm:gap-4'>
+            <Card data-card-hover='false' className='shrink-0 gap-2 px-4 py-3'>
+              <div
+                className={cn(
+                  'grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]',
+                  scheduling && 'xl:grid-cols-[minmax(0,1fr)_auto_auto]'
+                )}
+              >
+                <div
+                  className={cn(
+                    'min-w-0 space-y-1.5',
+                    scheduling && 'sm:col-span-2 xl:col-span-1'
+                  )}
+                >
                   <div className='flex justify-between gap-2 font-medium'>
                     {t('Models and channels')}
                     <span className='text-muted-foreground text-xs'>
@@ -156,62 +171,66 @@ export function Fingerprints() {
                     maxVisibleChips={3}
                   />
                 </div>
-                <div className='space-y-1.5'>
-                  <div className='font-medium'>{t('Automatic tests')}</div>
-                  <Select
-                    items={periods}
-                    value={period}
-                    onValueChange={(v) => {
-                      if (v != null) setHours(v)
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label={t('Automatic tests')}
-                      className='w-full lg:w-44'
+                {scheduling && (
+                  <div className='space-y-1.5'>
+                    <div className='font-medium'>{t('Automatic tests')}</div>
+                    <Select
+                      items={periods}
+                      value={period}
+                      onValueChange={(v) => {
+                        if (v != null) setHours(v)
+                      }}
                     >
-                      <Clock3 className='size-4' />
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {periods.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                      <SelectTrigger
+                        aria-label={t('Automatic tests')}
+                        className='w-full lg:w-44'
+                      >
+                        <Clock3 className='size-4' />
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {periods.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className='flex flex-wrap gap-2'>
-                  <Button
-                    variant='outline'
-                    disabled={
-                      !dirty ||
-                      action.isPending ||
-                      Boolean(period && invalid) ||
-                      (!period && !schedule?.hours)
-                    }
-                    onClick={() =>
-                      action.mutate({
-                        action: 'schedule',
-                        plan: { hours: period, targets: activePlan },
-                      })
-                    }
-                  >
-                    <Save />
-                    {t('Save schedule')}
-                  </Button>
-                  <Button
-                    disabled={busy || invalid || action.isPending}
-                    onClick={() =>
-                      action.mutate({
-                        action: 'run',
-                        plan: { hours: 0, targets },
-                      })
-                    }
-                  >
-                    <Play />
-                    {t('Run now')}
-                  </Button>
+                  {scheduling ? (
+                    <Button
+                      disabled={
+                        !dirty ||
+                        action.isPending ||
+                        Boolean(period && invalid) ||
+                        (!period && !schedule?.hours)
+                      }
+                      onClick={() =>
+                        action.mutate({
+                          action: 'schedule',
+                          plan: { hours: period, targets: activePlan },
+                        })
+                      }
+                    >
+                      <Save />
+                      {t('Save schedule')}
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={busy || invalid || action.isPending}
+                      onClick={() =>
+                        action.mutate({
+                          action: 'run',
+                          plan: { hours: 0, targets },
+                        })
+                      }
+                    >
+                      <Play />
+                      {t('Run now')}
+                    </Button>
+                  )}
                 </div>
               </div>
               <p className='text-muted-foreground text-xs'>
@@ -222,10 +241,10 @@ export function Fingerprints() {
                     )}
               </p>
             </Card>
-            {runs.length === 0 ? (
+            {scheduling || runs.length === 0 ? (
               <Card
                 data-card-hover='false'
-                className='relative isolate p-4 sm:p-5'
+                className='relative isolate flex-1 p-4 sm:p-5'
               >
                 <Fingerprint
                   aria-hidden
@@ -243,16 +262,20 @@ export function Fingerprints() {
                   <>
                     <div className='space-y-1'>
                       <h3 className='font-semibold'>
-                        {t('No fingerprint tests yet')}
+                        {scheduling
+                          ? t('Models and channels')
+                          : t('No fingerprint tests yet')}
                       </h3>
                       <p className='text-muted-foreground'>
-                        {t(
-                          'Select models to compare their number distributions and reference matches.'
-                        )}
+                        {scheduling
+                          ? t('Select the models to test on this schedule.')
+                          : t(
+                              'Select models to compare their matches in the reference library.'
+                            )}
                       </p>
                     </div>
                     <div className='grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'>
-                      {choices.slice(0, 12).map((choice) => {
+                      {choices.map((choice) => {
                         const key = targetKey(choice)
                         const checked = selected.includes(key)
                         const Mark = checked ? Check : Plus
@@ -291,42 +314,13 @@ export function Fingerprints() {
                 )}
               </Card>
             ) : (
-              <div className='grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]'>
+              <div className='grid min-w-0 flex-1 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(15rem,20vw,22rem)]'>
                 {current && <RunDetails run={current} />}
-                <Card data-card-hover='false' className='gap-2 p-3'>
-                  <h3 className='px-2 font-semibold'>{t('Test history')}</h3>
-                  <div className='max-h-96 space-y-1 overflow-y-auto'>
-                    {runs.map((run) => (
-                      <Button
-                        key={run.task_id}
-                        variant='ghost'
-                        aria-pressed={current === run}
-                        onClick={() => setPast(run.task_id)}
-                        className='aria-pressed:bg-accent h-auto w-full flex-col items-stretch gap-1 px-2 py-2 text-left'
-                      >
-                        <span className='flex min-w-0 justify-between gap-2'>
-                          <span className='truncate'>
-                            {run.payload.targets[0]?.model}
-                          </span>
-                          <span className='text-muted-foreground text-xs'>
-                            {run.payload.targets.length > 1 &&
-                              `+${formatNumber(run.payload.targets.length - 1, locale)}`}
-                          </span>
-                        </span>
-                        <span className='text-muted-foreground flex justify-between gap-1 text-xs'>
-                          <span>
-                            {formatTimestamp(run.created_at).slice(5, 16)}
-                          </span>
-                          <span>
-                            {run.status === 'failed' ? t('Failed') : null}
-                            {running(run) && t('Running')}
-                            {run.status === 'succeeded' && t('Completed')}
-                          </span>
-                        </span>
-                      </Button>
-                    ))}
-                  </div>
-                </Card>
+                <TestHistory
+                  runs={runs}
+                  selected={current}
+                  onSelect={setPast}
+                />
               </div>
             )}
           </div>
@@ -342,7 +336,7 @@ function RunDetails({ run }: { run: Run }) {
   const batch = run.result || run.state
   const reports = batch?.reports ?? []
   return (
-    <div className='min-w-0 space-y-3'>
+    <div className='flex min-w-0 flex-col gap-3'>
       {running(run) && (
         <Card className='flex-row items-center p-4'>
           <LoadingState inline size='sm' message={t('Running')} />
@@ -359,5 +353,93 @@ function RunDetails({ run }: { run: Run }) {
         />
       )}
     </div>
+  )
+}
+
+function TestHistory(props: {
+  runs: Run[]
+  selected: Run
+  onSelect: (id: string) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  return (
+    <Card data-card-hover='false' className='min-w-0 gap-3 p-3 sm:p-4'>
+      <h3 className='flex items-center gap-2 font-semibold'>
+        <History className='text-muted-foreground size-4' />
+        {t('Test history')}
+        <span className='text-muted-foreground ms-auto text-xs font-normal'>
+          {formatNumber(props.runs.length, locale)}
+        </span>
+      </h3>
+      <div className='relative min-w-0 flex-1'>
+        <div className='max-h-80 space-y-1 overflow-y-auto lg:absolute lg:inset-0 lg:max-h-none'>
+          {props.runs.map((run) => {
+            const count = run.payload.targets.length
+            const status =
+              run.status === 'failed' ? t('Failed') : t('Completed')
+            const StatusIcon = run.status === 'failed' ? CircleX : CheckCircle2
+            const report = (run.result || run.state)?.reports?.[0]
+            const top = report?.matches?.[0]
+            return (
+              <Button
+                key={run.task_id}
+                variant='ghost'
+                aria-pressed={props.selected === run}
+                onClick={() => props.onSelect(run.task_id)}
+                className='aria-pressed:bg-primary/10 h-auto w-full min-w-0 flex-col items-stretch gap-1.5 rounded-xl p-3 text-left'
+              >
+                <span className='flex min-w-0 items-center gap-2'>
+                  <span className='truncate'>
+                    {run.payload.targets[0]?.model}
+                  </span>
+                  {count > 1 && (
+                    <span className='text-muted-foreground text-xs'>
+                      +{formatNumber(count - 1, locale)}
+                    </span>
+                  )}
+                </span>
+                {top && (
+                  <span className='text-muted-foreground flex min-w-0 items-center justify-between gap-2 text-xs font-normal'>
+                    <span className='truncate'>
+                      {top.display_name || top.model}
+                    </span>
+                    {top.probability != null &&
+                      report?.decision === 'scored' && (
+                        <span className='tabular-nums'>
+                          {formatPercent(top.probability * 100)}
+                        </span>
+                      )}
+                  </span>
+                )}
+                <span className='text-muted-foreground flex items-center justify-between gap-1 text-xs font-normal'>
+                  <span>{formatTimestamp(run.created_at).slice(5, 16)}</span>
+                  <span className='flex items-center gap-1'>
+                    {running(run) ? (
+                      <>
+                        <Clock3 className='text-primary size-3' />
+                        {t('Running')}
+                      </>
+                    ) : (
+                      <>
+                        <StatusIcon
+                          className={cn(
+                            'size-3',
+                            run.status === 'failed'
+                              ? 'text-destructive'
+                              : 'text-teal-600 dark:text-teal-400'
+                          )}
+                        />
+                        {status}
+                      </>
+                    )}
+                  </span>
+                </span>
+              </Button>
+            )
+          })}
+        </div>
+      </div>
+    </Card>
   )
 }

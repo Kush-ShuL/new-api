@@ -27,6 +27,7 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
+import { Route as AuthenticatedModelFingerprintsRouteRouteImport } from './routes/_authenticated/model-fingerprints/route'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as AboutIndexRouteImport } from './routes/about/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
@@ -42,6 +43,8 @@ import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenti
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedModelAvailabilityIndexRouteImport } from './routes/_authenticated/model-availability/index'
 import { Route as AuthenticatedModelFingerprintsIndexRouteImport } from './routes/_authenticated/model-fingerprints/index'
+import { Route as AuthenticatedModelFingerprintsManualRouteImport } from './routes/_authenticated/model-fingerprints/manual'
+import { Route as AuthenticatedModelFingerprintsScheduleRouteImport } from './routes/_authenticated/model-fingerprints/schedule'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
@@ -166,6 +169,12 @@ const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   path: '/chat2link',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedModelFingerprintsRouteRoute =
+  AuthenticatedModelFingerprintsRouteRouteImport.update({
+    id: '/model-fingerprints',
+    path: '/model-fingerprints',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSystemSettingsRouteRoute =
   AuthenticatedSystemSettingsRouteRouteImport.update({
     id: '/system-settings',
@@ -244,9 +253,21 @@ const AuthenticatedModelAvailabilityIndexRoute =
   } as any)
 const AuthenticatedModelFingerprintsIndexRoute =
   AuthenticatedModelFingerprintsIndexRouteImport.update({
-    id: '/model-fingerprints/',
-    path: '/model-fingerprints/',
-    getParentRoute: () => AuthenticatedRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedModelFingerprintsRouteRoute,
+  } as any)
+const AuthenticatedModelFingerprintsManualRoute =
+  AuthenticatedModelFingerprintsManualRouteImport.update({
+    id: '/manual',
+    path: '/manual',
+    getParentRoute: () => AuthenticatedModelFingerprintsRouteRoute,
+  } as any)
+const AuthenticatedModelFingerprintsScheduleRoute =
+  AuthenticatedModelFingerprintsScheduleRouteImport.update({
+    id: '/schedule',
+    path: '/schedule',
+    getParentRoute: () => AuthenticatedModelFingerprintsRouteRoute,
   } as any)
 const AuthenticatedModelsIndexRoute =
   AuthenticatedModelsIndexRouteImport.update({
@@ -461,6 +482,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
+  '/model-fingerprints': typeof AuthenticatedModelFingerprintsRouteRouteWithChildren
   '/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
   '/oauth': typeof authOauthRoute
@@ -484,6 +506,8 @@ export interface FileRoutesByFullPath {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/model-fingerprints/manual': typeof AuthenticatedModelFingerprintsManualRoute
+  '/model-fingerprints/schedule': typeof AuthenticatedModelFingerprintsScheduleRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/playground/$mode': typeof AuthenticatedPlaygroundModeRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -551,6 +575,8 @@ export interface FileRoutesByTo {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/model-fingerprints/manual': typeof AuthenticatedModelFingerprintsManualRoute
+  '/model-fingerprints/schedule': typeof AuthenticatedModelFingerprintsScheduleRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/playground/$mode': typeof AuthenticatedPlaygroundModeRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -599,6 +625,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
+  '/_authenticated/model-fingerprints': typeof AuthenticatedModelFingerprintsRouteRouteWithChildren
   '/_authenticated/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
   '/(auth)/oauth': typeof authOauthRoute
@@ -622,6 +649,8 @@ export interface FileRoutesById {
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/model-fingerprints/manual': typeof AuthenticatedModelFingerprintsManualRoute
+  '/_authenticated/model-fingerprints/schedule': typeof AuthenticatedModelFingerprintsScheduleRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/playground/$mode': typeof AuthenticatedPlaygroundModeRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -669,6 +698,7 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy-policy'
     | '/user-agreement'
+    | '/model-fingerprints'
     | '/system-settings'
     | '/forgot-password'
     | '/oauth'
@@ -692,6 +722,8 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
+    | '/model-fingerprints/manual'
+    | '/model-fingerprints/schedule'
     | '/models/$section'
     | '/playground/$mode'
     | '/usage-logs/$section'
@@ -759,6 +791,8 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
+    | '/model-fingerprints/manual'
+    | '/model-fingerprints/schedule'
     | '/models/$section'
     | '/playground/$mode'
     | '/usage-logs/$section'
@@ -806,6 +840,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/privacy-policy'
     | '/user-agreement'
+    | '/_authenticated/model-fingerprints'
     | '/_authenticated/system-settings'
     | '/(auth)/forgot-password'
     | '/(auth)/oauth'
@@ -829,6 +864,8 @@ export interface FileRouteTypes {
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/model-fingerprints/manual'
+    | '/_authenticated/model-fingerprints/schedule'
     | '/_authenticated/models/$section'
     | '/_authenticated/playground/$mode'
     | '/_authenticated/usage-logs/$section'
@@ -1018,6 +1055,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChat2linkRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/model-fingerprints': {
+      id: '/_authenticated/model-fingerprints'
+      path: '/model-fingerprints'
+      fullPath: '/model-fingerprints'
+      preLoaderRoute: typeof AuthenticatedModelFingerprintsRouteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/system-settings': {
       id: '/_authenticated/system-settings'
       path: '/system-settings'
@@ -1118,10 +1162,24 @@ declare module '@tanstack/react-router' {
     }
     '/_authenticated/model-fingerprints/': {
       id: '/_authenticated/model-fingerprints/'
-      path: '/model-fingerprints'
+      path: '/'
       fullPath: '/model-fingerprints/'
       preLoaderRoute: typeof AuthenticatedModelFingerprintsIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+      parentRoute: typeof AuthenticatedModelFingerprintsRouteRoute
+    }
+    '/_authenticated/model-fingerprints/manual': {
+      id: '/_authenticated/model-fingerprints/manual'
+      path: '/manual'
+      fullPath: '/model-fingerprints/manual'
+      preLoaderRoute: typeof AuthenticatedModelFingerprintsManualRouteImport
+      parentRoute: typeof AuthenticatedModelFingerprintsRouteRoute
+    }
+    '/_authenticated/model-fingerprints/schedule': {
+      id: '/_authenticated/model-fingerprints/schedule'
+      path: '/schedule'
+      fullPath: '/model-fingerprints/schedule'
+      preLoaderRoute: typeof AuthenticatedModelFingerprintsScheduleRouteImport
+      parentRoute: typeof AuthenticatedModelFingerprintsRouteRoute
     }
     '/_authenticated/models/': {
       id: '/_authenticated/models/'
@@ -1397,6 +1455,27 @@ const authRouteRouteWithChildren = authRouteRoute._addFileChildren(
   authRouteRouteChildren,
 )
 
+interface AuthenticatedModelFingerprintsRouteRouteChildren {
+  AuthenticatedModelFingerprintsManualRoute: typeof AuthenticatedModelFingerprintsManualRoute
+  AuthenticatedModelFingerprintsScheduleRoute: typeof AuthenticatedModelFingerprintsScheduleRoute
+  AuthenticatedModelFingerprintsIndexRoute: typeof AuthenticatedModelFingerprintsIndexRoute
+}
+
+const AuthenticatedModelFingerprintsRouteRouteChildren: AuthenticatedModelFingerprintsRouteRouteChildren =
+  {
+    AuthenticatedModelFingerprintsManualRoute:
+      AuthenticatedModelFingerprintsManualRoute,
+    AuthenticatedModelFingerprintsScheduleRoute:
+      AuthenticatedModelFingerprintsScheduleRoute,
+    AuthenticatedModelFingerprintsIndexRoute:
+      AuthenticatedModelFingerprintsIndexRoute,
+  }
+
+const AuthenticatedModelFingerprintsRouteRouteWithChildren =
+  AuthenticatedModelFingerprintsRouteRoute._addFileChildren(
+    AuthenticatedModelFingerprintsRouteRouteChildren,
+  )
+
 interface AuthenticatedSystemSettingsRouteRouteChildren {
   AuthenticatedSystemSettingsIndexRoute: typeof AuthenticatedSystemSettingsIndexRoute
   AuthenticatedSystemSettingsAuthSectionRoute: typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -1461,6 +1540,7 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
   )
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedModelFingerprintsRouteRoute: typeof AuthenticatedModelFingerprintsRouteRouteWithChildren
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
@@ -1474,7 +1554,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedModelAvailabilityIndexRoute: typeof AuthenticatedModelAvailabilityIndexRoute
-  AuthenticatedModelFingerprintsIndexRoute: typeof AuthenticatedModelFingerprintsIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
@@ -1491,6 +1570,8 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedModelFingerprintsRouteRoute:
+    AuthenticatedModelFingerprintsRouteRouteWithChildren,
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
@@ -1506,8 +1587,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedModelAvailabilityIndexRoute:
     AuthenticatedModelAvailabilityIndexRoute,
-  AuthenticatedModelFingerprintsIndexRoute:
-    AuthenticatedModelFingerprintsIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,

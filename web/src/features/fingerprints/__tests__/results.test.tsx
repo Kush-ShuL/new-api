@@ -31,7 +31,6 @@ const report: Report = {
   decision: 'scored',
   used: 3,
   numbers: 820,
-  histogram: Array.from({ length: 36 }, (_, i) => (i === 0 ? 820 : 0)),
   matches: [
     {
       model: 'candidate',
@@ -59,15 +58,23 @@ it('keeps same-name channel results separate and never gives partial samples a p
       ]}
     />
   )
-  expect(screen.getByText('85%')).toBeInTheDocument()
+  expect(
+    screen.getByRole('img', { name: /Candidate.*85%/ })
+  ).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /East/ })).toHaveTextContent(
+    'Candidate'
+  )
   const west = screen.getByRole('button', { name: /West/ })
   await user.click(west)
   expect(west).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.queryByText('85%')).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('img', { name: /Candidate.*85%/ })
+  ).not.toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   expect(screen.getByText('Partial ranking')).toBeInTheDocument()
 })
 
-it('shows sampling errors without drawing empty distributions', () => {
+it('shows sampling errors without drawing a candidate chart', () => {
   render(
     <FingerprintResults
       bank='2026'
@@ -77,5 +84,5 @@ it('shows sampling errors without drawing empty distributions', () => {
     />
   )
   expect(screen.getByText('Sample request failed')).toBeInTheDocument()
-  expect(screen.queryByText('Number distribution')).not.toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
 })

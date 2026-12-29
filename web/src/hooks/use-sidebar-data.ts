@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Activity,
   Box,
+  CalendarClock,
   ClipboardList,
   CreditCard,
   FileText,
@@ -165,8 +166,24 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           },
           {
             title: t('Model fingerprints'),
-            url: '/model-fingerprints',
             icon: Fingerprint,
+            items: [
+              {
+                title: t('Overview'),
+                url: '/model-fingerprints',
+                icon: LayoutDashboard,
+              },
+              {
+                title: t('Manual detection'),
+                url: '/model-fingerprints/manual',
+                icon: FlaskConical,
+              },
+              {
+                title: t('Scheduled tests'),
+                url: '/model-fingerprints/schedule',
+                icon: CalendarClock,
+              },
+            ],
           },
           {
             title: t('Users'),

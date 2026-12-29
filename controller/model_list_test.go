@@ -236,6 +236,19 @@ func TestFingerprintSchedule(t *testing.T) {
 			var restored fingerprintPlan
 			require.NoError(t, task.DecodePayload(&restored))
 			assert.Equal(t, []fingerprintTarget{{1, "test-a"}}, restored.Targets)
+			result := `{"reports":[{"channel_id":1,"channel":"demo","model":"test-a","decision":"scored","used":3,"consistency":"mismatch","matches":[{"model":"test-b","probability":0.95}]}]}`
+			require.NoError(t, db.Create(&[]model.SystemTask{
+				{TaskID: "completed", Type: fingerprintTask, Payload: task.Payload, Result: result, Status: model.SystemTaskStatusSucceeded},
+				{TaskID: "old", Type: fingerprintTask, Payload: task.Payload, Result: result, Status: model.SystemTaskStatusSucceeded, CreatedAt: time.Now().AddDate(0, 0, -32).Unix()},
+				{TaskID: "failed", Type: fingerprintTask, Payload: task.Payload, Status: model.SystemTaskStatusFailed},
+			}).Error)
+			events, err := fingerprintCalendar(t.Context())
+			require.NoError(t, err)
+			require.Len(t, events, 2)
+			assert.Equal(t, "test-b", events[0].Prediction)
+			assert.Equal(t, "mismatch", events[0].Verdict)
+			assert.True(t, events[0].Scheduled)
+			assert.Equal(t, "unknown", events[1].Verdict)
 			require.True(t, save(`{"hours":0,"targets":[]}`))
 			assert.False(t, h.Enabled())
 		})

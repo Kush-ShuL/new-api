@@ -136,6 +136,15 @@ func GetFingerprints(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	if c.Query("view") == "overview" {
+		events, err := fingerprintCalendar(c.Request.Context())
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		common.ApiSuccess(c, gin.H{"choices": choices, "events": events})
+		return
+	}
 	tasks, _, err := model.ListSystemTasks(model.SystemTaskFilter{Type: fingerprintTask}, 0, 40)
 	if err != nil {
 		common.ApiError(c, err)
@@ -219,11 +228,11 @@ func (fingerprintHandler) NewPayload() any { return currentFingerprintPlan() }
 
 type fingerprintReport struct {
 	fingerprintChoice
-	Decision  string                 `json:"decision"`
-	Used      int                    `json:"used"`
-	Numbers   int                    `json:"numbers"`
-	Histogram [36]int                `json:"histogram"`
-	Matches   []lmfpd.AnalysisResult `json:"matches"`
+	Consistency string                 `json:"consistency,omitempty"`
+	Decision    string                 `json:"decision"`
+	Used        int                    `json:"used"`
+	Numbers     int                    `json:"numbers"`
+	Matches     []lmfpd.AnalysisResult `json:"matches"`
 }
 type fingerprintBatch struct {
 	Bank      string              `json:"bank"`

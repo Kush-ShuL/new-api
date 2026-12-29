@@ -81,6 +81,17 @@ func convertChatCompatibilityRequest(t *testing.T, request *dto.GeneralOpenAIReq
 	return encoded
 }
 
+func TestFingerprintConsistency(t *testing.T) {
+	analysis := &lmfpd.Analysis{Decision: "scored", UsedOutputs: 3, Results: []lmfpd.AnalysisResult{
+		{Model: "gpt-6-astra", DisplayName: "gpt-6-astra/6.1-sol"}, {Model: "gpt-6-luna"},
+	}}
+	assert.Equal(t, "match", matchFingerprint("OpenAI/GPT-6.1-Sol", analysis))
+	assert.Equal(t, "mismatch", matchFingerprint("gpt-6-luna", analysis))
+	assert.Equal(t, "unknown", matchFingerprint("absent-from-bank", analysis))
+	analysis.Decision = "partial"
+	assert.Equal(t, "unknown", matchFingerprint("gpt-6-astra", analysis))
+}
+
 func TestFingerprintStreamContent(t *testing.T) {
 	for _, stream := range []string{
 		"data: {\"type\":\"response.output_text.delta\",\"delta\":\"42 17\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"42 17\"}}",
