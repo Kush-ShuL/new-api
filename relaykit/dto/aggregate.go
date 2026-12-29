@@ -54,7 +54,7 @@ func (a *AggregateConfig) Routes() *AdvancedCustomConfig {
 			case "/v1/chat/completions":
 				converter = advancedCustomConverterOpenAIChatToClaudeMessages
 			case "/v1/responses":
-				converter = advancedCustomConverterOpenAIResponsesToClaude
+				converter = advancedCustomConverterOpenAIResponsesToClaudeMessages
 			default:
 				converter = advancedCustomConverterGeminiToClaude
 			}
@@ -64,7 +64,7 @@ func (a *AggregateConfig) Routes() *AdvancedCustomConfig {
 		}
 		route := AdvancedCustomRoute{IncomingPath: incoming, UpstreamPath: path, Converter: converter}
 		if (incoming == "/v1/messages" && converter == advancedCustomConverterNone) ||
-			converter == advancedCustomConverterOpenAIChatToClaudeMessages || converter == advancedCustomConverterOpenAIResponsesToClaude || converter == advancedCustomConverterGeminiToClaude {
+			converter == advancedCustomConverterOpenAIChatToClaudeMessages || converter == advancedCustomConverterOpenAIResponsesToClaudeMessages || converter == advancedCustomConverterGeminiToClaude {
 			route.Auth = &AdvancedCustomRouteAuth{Type: AdvancedCustomAuthTypeHeader, Name: "x-api-key", Value: "{api_key}"}
 		}
 		config.Routes = append(config.Routes, route)

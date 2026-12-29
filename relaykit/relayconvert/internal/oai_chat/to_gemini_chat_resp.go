@@ -11,14 +11,17 @@ import (
 )
 
 type ChatToGeminiStreamState struct {
-	toolsByChoice   map[int][]*chatToGeminiStreamTool
-	toolByIndex     map[chatToGeminiStreamToolKey]*chatToGeminiStreamTool
-	toolByID        map[chatToGeminiStreamToolIDKey]*chatToGeminiStreamTool
-	finishedChoices map[int]bool
-	seenChoices     map[int]bool
-	usage           *dto.Usage
-	usageEmitted    bool
-	finalized       bool
+	// RequireToolFinish is for sources with explicit, validated tool boundaries.
+	// Plain Chat streams retain their historical EOF fallback.
+	RequireToolFinish bool
+	toolsByChoice     map[int][]*chatToGeminiStreamTool
+	toolByIndex       map[chatToGeminiStreamToolKey]*chatToGeminiStreamTool
+	toolByID          map[chatToGeminiStreamToolIDKey]*chatToGeminiStreamTool
+	finishedChoices   map[int]bool
+	seenChoices       map[int]bool
+	usage             *dto.Usage
+	usageEmitted      bool
+	finalized         bool
 }
 
 type chatToGeminiStreamToolKey struct {
@@ -265,6 +268,10 @@ func (s *ChatToGeminiStreamState) ConvertChunk(openAIResponse *dto.ChatCompletio
 			candidate.Content.Parts = append(candidate.Content.Parts, dto.GeminiPart{Text: choice.Delta.GetContentString()})
 		}
 		if hasFinish {
+			if s.RequireToolFinish && *choice.FinishReason != "tool_calls" {
+				// A length or refusal finish must not turn partial JSON into a call.
+				delete(s.toolsByChoice, choice.Index)
+			}
 			parts, err := s.finishChoice(choice.Index)
 			if err != nil {
 				return nil, err
@@ -299,6 +306,10 @@ func (s *ChatToGeminiStreamState) Finalize(info convmeta.Meta) ([]*dto.GeminiCha
 		return nil, nil
 	}
 
+	if s.RequireToolFinish && len(s.finishedChoices) == 0 {
+		s.finalized = true
+		return nil, nil
+	}
 	choiceIndexes := make(map[int]struct{})
 	for choiceIndex, tools := range s.toolsByChoice {
 		for _, tool := range tools {
@@ -360,7 +371,15 @@ func (s *ChatToGeminiStreamState) SetUsage(usage *dto.Usage) {
 	if s == nil || usage == nil {
 		return
 	}
-	s.usage = UsageFromChatUsage(usage)
+	next := UsageFromChatUsage(usage)
+	// A provider can correct cumulative counters after the finish reason.
+	// Finalize should send the correction once, without replaying a choice.
+	if prev := s.usage; prev != nil && (prev.PromptTokens != next.PromptTokens ||
+		prev.CompletionTokens != next.CompletionTokens || prev.TotalTokens != next.TotalTokens ||
+		geminiCachedContentTokenCount(prev) != geminiCachedContentTokenCount(next)) {
+		s.usageEmitted = false
+	}
+	s.usage = next
 }
 
 func (s *ChatToGeminiStreamState) StreamUsage() *dto.Usage {
@@ -479,13 +498,30 @@ func geminiMetadataFromOpenAIUsage(usage *dto.Usage) dto.GeminiUsageMetadata {
 		CandidatesTokenCount:    max(0, usage.CompletionTokens-reasoning),
 		ThoughtsTokenCount:      reasoning,
 		TotalTokenCount:         usage.TotalTokens,
-		CachedContentTokenCount: usage.PromptTokensDetails.CachedTokens,
+		CachedContentTokenCount: geminiCachedContentTokenCount(usage),
 		BillingUsage:            openAIBillingUsageFromUsage(usage),
 	}
 	if metadata.TotalTokenCount == 0 {
 		metadata.TotalTokenCount = usage.PromptTokens + usage.CompletionTokens
 	}
 	return metadata
+}
+
+// geminiCachedContentTokenCount returns the cache-read tokens included in the
+// prompt count. Chat usage carries them in PromptTokensDetails; stream state
+// stores usage normalized by UsageFromChatUsage, which carries them in
+// InputTokensDetails.
+func geminiCachedContentTokenCount(usage *dto.Usage) int {
+	if usage == nil {
+		return 0
+	}
+	if usage.PromptTokensDetails.CachedTokens > 0 {
+		return usage.PromptTokensDetails.CachedTokens
+	}
+	if usage.InputTokensDetails != nil && usage.InputTokensDetails.CachedTokens > 0 {
+		return usage.InputTokensDetails.CachedTokens
+	}
+	return 0
 }
 
 func geminiFunctionArguments(raw string) map[string]any {

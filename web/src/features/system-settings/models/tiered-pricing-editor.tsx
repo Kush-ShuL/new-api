@@ -1006,6 +1006,7 @@ Important: len is NOT affected by auto-exclusion. Tier conditions should use len
 - param(path) — reads a request body JSON path (gjson syntax)
 - has(source, substr) — substring check
 - hour(tz), minute(tz), weekday(tz), month(tz), day(tz) — time functions, tz is a timezone like "Asia/Shanghai"
+- holiday("CN") — true on published days off in Beijing time, false on makeup workdays, ordinary weekends and dates outside the bundled calendar. Use a separate weekday check for weekends.
 
 ### Price Coefficients
 
@@ -1120,6 +1121,7 @@ function LlmPromptHelper({ modelName }: LlmPromptHelperProps) {
 export type TieredPricingEditorProps = {
   currency?: PricingCurrency
   modelName?: string
+  supportsImages?: boolean
   billingExpr: string
   requestRuleExpr: string
   onBillingExprChange: (next: string) => void
@@ -1137,6 +1139,7 @@ function parseTierEditorDocument(source: string): VisualBillingDocument | null {
 export const TieredPricingEditor = memo(function TieredPricingEditor({
   currency = USD_PRICING_CURRENCY,
   modelName,
+  supportsImages,
   billingExpr: currentExpr,
   requestRuleExpr: currentRequestRuleExpr,
   onBillingExprChange,
@@ -1180,6 +1183,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   const canUseVisualRules =
     !ruleExpr || tryParseRequestRuleExpr(ruleExpr) !== null
   const effectiveExpr = baseExpr
+  const imagePricing =
+    supportsImages && serialized?.ok
+      ? compileBillingExpression(serialized.source)
+      : null
 
   const handleDocumentChange = useCallback(
     (next: VisualBillingDocument) => {
@@ -1306,6 +1313,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
             key={`${modelName ?? ''}:${visualDocument.source}`}
             modelName={modelName}
             document={visualDocument}
+            showImageRequestHint={
+              imagePricing?.status === 'ready' &&
+              !imagePricing.variables.has('image_count')
+            }
             currency={currency}
             issues={serialized && !serialized.ok ? serialized.issues : []}
             onChange={handleDocumentChange}

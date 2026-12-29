@@ -63,6 +63,7 @@ const (
 	ChannelTypeSGLang         = 63
 	ChannelTypeAggregate      = 64
 	ChannelTypeTypeSafe       = 65
+	ChannelTypeOpenCode       = 66
 	ChannelTypeDummy          // this one is only for count, do not add any channel after this
 
 )
@@ -136,6 +137,7 @@ var ChannelBaseURLs = []string{
 	"",                                          //63
 	"",                                          //64
 	"https://api.typesafe.ai",                   //65
+	"https://opencode.ai/inference/openai",      //66
 }
 
 func GetChannelBaseURL(channelType int) string {
@@ -208,6 +210,7 @@ var ChannelTypeNames = map[int]string{
 	ChannelTypeVLLM:           "vLLM",
 	ChannelTypeSGLang:         "SGLang",
 	ChannelTypeTypeSafe:       "TypeSafe",
+	ChannelTypeOpenCode:       "OpenCode",
 }
 
 func GetChannelTypeName(channelType int) string {

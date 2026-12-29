@@ -180,6 +180,11 @@ func relayResponsesHTTP(c *gin.Context, info *relaycommon.RelayInfo, request *dt
 		}()
 	}
 	usage, apiErr := adaptor.DoResponse(c, resp, info)
+	if apiErr == nil {
+		if waived := WaiveEmptyStreamFailure(c, info); waived != nil {
+			return nil, waived
+		}
+	}
 	usageDto, _ := usage.(*dto.Usage)
 	if apiErr != nil {
 		service.ResetStatusCode(apiErr, statusMapping)

@@ -21,6 +21,7 @@ import {
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
   CHANNEL_TYPE_AGGREGATE,
+  CHANNEL_TYPE_OPENCODE,
 } from '../constants'
 
 // ============================================================================
@@ -55,6 +56,14 @@ export const CHANNEL_TYPE_CONFIGS: Record<number, ChannelTypeConfig> = {
     name: CHANNEL_TYPES[CHANNEL_TYPE_AGGREGATE],
     icon: 'NewAPI',
     hints: { models: 'All endpoints must expose the same models' },
+  },
+  [CHANNEL_TYPE_OPENCODE]: {
+    id: CHANNEL_TYPE_OPENCODE,
+    name: CHANNEL_TYPES[CHANNEL_TYPE_OPENCODE],
+    icon: 'OpenCode',
+    hints: {
+      key: 'OpenCode API Key',
+    },
   },
   [CHANNEL_TYPE_SGLANG]: {
     id: CHANNEL_TYPE_SGLANG,

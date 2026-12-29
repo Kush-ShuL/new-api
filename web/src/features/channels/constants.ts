@@ -39,6 +39,7 @@ export const CHANNEL_TYPE_VLLM = 62
 export const CHANNEL_TYPE_SGLANG = 63
 
 export const CHANNEL_TYPE_AGGREGATE = 64
+export const CHANNEL_TYPE_OPENCODE = 66
 
 export const CHANNEL_TYPES = {
   0: 'Unknown',
@@ -103,6 +104,7 @@ export const CHANNEL_TYPES = {
   63: 'SGLang',
   64: 'Aggregate',
   65: 'TypeSafe',
+  66: 'OpenCode',
 } as const
 
 export type ChannelProviderPresentation = {
@@ -191,13 +193,14 @@ export const CHANNEL_PROVIDER_PRESENTATION: Partial<
       'Share one API key and model list across multiple native protocols',
   },
   65: { descriptionKey: 'Connect to Jev decision models' },
+  66: { descriptionKey: 'Connect to OpenCode model inference services' },
 } satisfies Record<
   Exclude<keyof typeof CHANNEL_TYPES, 0 | typeof CHANNEL_TYPE_TASK_PLUGIN>,
   ChannelProviderPresentation
 >
 
 const CHANNEL_TYPE_DISPLAY_ORDER: number[] = [
-  1, 64, 65, 14, 24, 33, 43, 3, 41, 17, 45, 25, 26, 23, 48, 60, 58, 59, 61, 42, 34,
+  1, 64, 65, 66, 14, 24, 33, 43, 3, 41, 17, 45, 25, 26, 23, 48, 60, 58, 59, 61, 42, 34,
   20, 4, 62, 40, 27, 15, 46, 18, 31, 35, 49, 19, 47, 37, 38, 39, 11, 8, 57, 22,
   21, 44, 2, 5, 36, 50, 51, 52, 53, 54, 55, 56,
 ]
@@ -529,6 +532,7 @@ export const MODEL_FETCHABLE_TYPES = new Set([
   40,
   42,
   43,
+  45,
   47,
   48,
   57,
@@ -537,6 +541,7 @@ export const MODEL_FETCHABLE_TYPES = new Set([
   60,
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
+  CHANNEL_TYPE_OPENCODE,
 ])
 
 // A plugin channel relays the formats its plugin's routes serve, so it takes
@@ -590,6 +595,7 @@ export const TYPE_TO_KEY_PROMPT: Record<number, string> = {
   60: 'Enter API key for this channel',
   62: 'vLLM API key, or EMPTY if authentication is disabled',
   63: 'SGLang API key, or EMPTY if authentication is disabled',
+  66: 'OpenCode API Key',
 }
 
 export const CHANNEL_TYPE_WARNINGS: Record<number, string> = {
