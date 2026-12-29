@@ -147,7 +147,7 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
               >
                 <div
                   className={cn(
-                    'min-w-0 space-y-1.5',
+                    'flex min-w-0 flex-col gap-1.5',
                     scheduling && 'sm:col-span-2 xl:col-span-1'
                   )}
                 >
@@ -172,7 +172,7 @@ export function Fingerprints({ mode }: { mode: 'manual' | 'schedule' }) {
                   />
                 </div>
                 {scheduling && (
-                  <div className='space-y-1.5'>
+                  <div className='flex flex-col gap-1.5'>
                     <div className='font-medium'>{t('Automatic tests')}</div>
                     <Select
                       items={periods}

@@ -334,7 +334,7 @@ export function FingerprintOverview() {
                   withContainer: false,
                   'aria-label': t('Model fingerprints'),
                   style: {
-                    minWidth: `calc(var(--availability-model-width) + ${days.length * 4.5}rem)`,
+                    width: `max(var(--availability-viewport-width, 0px), calc(var(--availability-model-width) + ${days.length * 4.5}rem))`,
                   },
                 }}
                 tableClassName='table-fixed border-separate border-spacing-0'
